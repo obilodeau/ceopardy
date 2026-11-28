@@ -118,22 +118,26 @@ def _questions_payload(controller):
     return out
 
 
+def _game():
+    from ceopardy.model import Game  # local import: model needs an app context
+
+    return Game.query.one()
+
+
 def _full_state_payload():
     controller = _controller()
     initialized = controller.is_game_initialized()
     in_progress = controller.is_game_in_progress()
 
-    if initialized:
-        from ceopardy.model import Game  # local import: model needs an app context
-
-        game_state = Game.query.one().state.name
-    else:
-        game_state = "uninitialized"
+    game = _game()
+    game_state = game.state.name if initialized else "uninitialized"
 
     data = {
         "initialized": initialized,
         "in_progress": in_progress,
         "game_state": game_state,
+        "round": game.round,
+        "rounds": game.rounds,
         "config": _public_config(),
         "messages": config.get("MESSAGES", []),
         # Sound registry lives server-side; the front-end plays whatever it
@@ -281,6 +285,10 @@ def init_game():
         roundfile = data.get("name")
         if not roundfile:
             return jsonify(result="failure", error="Missing round file name"), 400
+        try:
+            rounds = utils.parse_round_count(data.get("rounds"))
+        except GameProblem as e:
+            return jsonify(result="failure", error=str(e)), 400
         app.logger.info("New game requested with round file: %s", roundfile)
 
         if controller.is_game_initialized():
@@ -291,11 +299,24 @@ def init_game():
         }
         try:
             controller.setup_teams(teamnames)
+            controller.setup_rounds(rounds)
             controller.setup_questions(roundfile)
             controller.start_game()
         except (GameProblem, GamefileParsingError, QuestionParsingError):
             app.logger.exception("Initialization error!")
             return jsonify(result="failure", error="Initialization error!"), 500
+
+    elif action == "next-round":
+        roundfile = data.get("name")
+        if not roundfile:
+            return jsonify(result="failure", error="Missing round file name"), 400
+        try:
+            controller.start_next_round(roundfile)
+        except (GamefileParsingError, QuestionParsingError):
+            app.logger.exception("Initialization error!")
+            return jsonify(result="failure", error="Initialization error!"), 500
+        except GameProblem as e:
+            return jsonify(result="failure", error=str(e)), 400
 
     elif action == "resume":
         controller.resume_game()
@@ -322,11 +343,16 @@ def init_game():
 @api_bp.route("/finish", methods=["POST"])
 def finish():
     controller = _controller()
-    if controller.is_final_question():
+    game = _game()
+    ends_round = game.round < game.rounds
+    if not ends_round and controller.is_final_question():
         # TODO: final round is not implemented yet - keep parity with legacy behavior.
         pass
     else:
-        text = "<p>That's all folks! Thanks for playing!</p>"
+        if ends_round:
+            text = "<p>That's the end of round {}!</p>".format(game.round)
+        else:
+            text = "<p>That's all folks! Thanks for playing!</p>"
         # Clear any active question / DD before showing the end-of-game
         # overlay, otherwise stale ui_state can resurrect the DD card on the
         # viewer the next time it loads.
@@ -334,7 +360,11 @@ def finish():
         controller.end_dailydouble()
         controller.set_state("overlay-question", text)
         controller.set_state("overlay-big", text)
-        controller.finish_game()
+        if ends_round:
+            _set_buzzers(False, locked_out=[])
+            controller.end_round()
+        else:
+            controller.finish_game()
         app.socketio.emit("dailydouble-wager", {"team": None, "amount": None}, namespace=GAME_NS)
         app.socketio.emit("question-hide", {}, namespace=GAME_NS)
         app.socketio.emit("overlay-big", {"id": "final", "html": text}, namespace=GAME_NS)

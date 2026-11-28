@@ -39,6 +39,7 @@ from ceopardy.utils import (
     new_buzzer_token,
     parse_locked_out,
     parse_question_id,
+    parse_round_count,
     question_to_html,
     soundboard_link,
     split_locked_out,
@@ -326,3 +327,18 @@ def test_move_aside_outdated_db_empty_game_table(tmp_path):
     conn.close()
     assert move_aside_outdated_db(str(db), 2) is None
     assert db.exists()
+
+
+def test_parse_round_count_defaults_to_one():
+    assert parse_round_count(None) == 1
+
+
+@pytest.mark.parametrize("value", [1, 2])
+def test_parse_round_count_accepts_one_and_two(value):
+    assert parse_round_count(value) == value
+
+
+@pytest.mark.parametrize("value", [0, 3, True, False, "2", 1.0, [2]])
+def test_parse_round_count_rejects_the_rest(value):
+    with pytest.raises(GameProblem):
+        parse_round_count(value)

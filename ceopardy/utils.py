@@ -310,3 +310,12 @@ def move_aside_outdated_db(db_path: str, schema_version: int) -> str | None:
     )
     os.rename(db_path, backup)
     return backup
+
+
+def parse_round_count(value: object) -> int:
+    """The number of rounds asked for a new game: 1 when left out, else 1 or 2."""
+    if value is None:
+        return 1
+    if isinstance(value, int) and not isinstance(value, bool) and value in (1, 2):
+        return value
+    raise GameProblem("rounds must be 1 or 2")

@@ -24,7 +24,7 @@ from sqlalchemy import and_
 
 from ceopardy import db
 from ceopardy.config import config
-from ceopardy.exceptions import GameProblem, UnknownTeamError
+from ceopardy.exceptions import GamefileParsingError, GameProblem, UnknownTeamError
 from ceopardy.model import (
     Answer,
     BuzzerLink,
@@ -110,15 +110,30 @@ class Controller:
         db.session.commit()
 
     @staticmethod
-    def setup_questions(round_file, q_file=config["QUESTIONS_FILENAME"]):
-        app.logger.info("Setup questions from file: {}".format(q_file))
-        game = Game.query.one()
-        if game.state == GameState.uninitialized:
+    def current_round() -> int:
+        return Game.query.one().round
+
+    @staticmethod
+    def _in_current_round():
+        return Question.round == Controller.current_round()
+
+    @staticmethod
+    def _load_round(
+        game: Game, round_file: str, round_number: int, q_file: str = config["QUESTIONS_FILENAME"]
+    ) -> None:
+        """Add a round file's board to the session and commit it with any pending game changes."""
+        app.logger.info("Load round {} from file: {}".format(round_number, round_file))
+        try:
             gamefile, final = parse_gamefile(config["BASE_DIR"] + "data/" + round_file)
             questions = parse_questions(config["BASE_DIR"] + q_file)
 
+            rows = []
             # TODO do some validation based on config constants
             for _col, _cat in enumerate(gamefile, start=1):
+                if _cat not in questions:
+                    raise GamefileParsingError(
+                        "Category {!r} of {} is not in {}".format(_cat, round_file, q_file)
+                    )
                 for _row, _q in enumerate(questions[_cat], start=1):
                     score = _row * config["SCORE_TICK"]
 
@@ -127,23 +142,66 @@ class Controller:
                         _q = _q.lstrip("[dbl]").lstrip()
                         daily_double = True
 
-                    question = Question(_q, score, _cat, _row, _col, double=daily_double)
-                    db.session.add(question)
+                    rows.append(
+                        Question(
+                            _q, score, _cat, _row, _col, double=daily_double, round=round_number
+                        )
+                    )
 
-            # Add final question
             if final is not None:
                 final = FinalQuestion(**final)
-                question = Question(final.question, 0, final.category, 0, 0, final=True)
-                db.session.add(question)
+                rows.append(
+                    Question(
+                        final.question, 0, final.category, 0, 0, final=True, round=round_number
+                    )
+                )
 
-            # Once everything loaded successfully, identify round file and commit
+            db.session.add_all(rows)
             game.round_filename = round_file
             db.session.add(game)
             db.session.commit()
+        except Exception:
+            db.session.rollback()
+            raise
 
+    @staticmethod
+    def setup_questions(round_file, q_file=config["QUESTIONS_FILENAME"]):
+        app.logger.info("Setup questions from file: {}".format(q_file))
+        game = Game.query.one()
+        if game.state == GameState.uninitialized:
+            Controller._load_round(game, round_file, 1, q_file)
         else:
             raise GameProblem("Trying to setup a game that is already started")
         return True
+
+    @staticmethod
+    def setup_rounds(rounds: int) -> None:
+        game = Game.query.one()
+        if game.state != GameState.uninitialized:
+            raise GameProblem("Trying to setup a game that is already started")
+        game.rounds = rounds
+        db.session.commit()
+
+    @staticmethod
+    def end_round() -> None:
+        game = Game.query.one()
+        app.logger.info(
+            "Round {} is finished. Teams / Scores: {}".format(
+                game.round, Controller.get_teams_score()
+            )
+        )
+        game.state = GameState.between_rounds
+        db.session.commit()
+
+    @staticmethod
+    def start_next_round(round_file: str, q_file: str = config["QUESTIONS_FILENAME"]) -> None:
+        game = Game.query.one()
+        if game.state != GameState.between_rounds:
+            raise GameProblem("Trying to start a round while the game is not between rounds")
+        game.round += 1
+        game.state = GameState.in_round
+        Controller._load_round(game, round_file, game.round, q_file)
+        Controller.set_state("team", "")
 
     @staticmethod
     def start_game():
@@ -172,7 +230,8 @@ class Controller:
 
     @staticmethod
     def resume_game():
-        """Resuming a game is simply allowing to start over a finished game.
+        """Resuming a game is simply allowing to start over a finished game
+        or one between rounds.
 
         Sometimes people click on finish by mistake or mess-up the score
         in the final round. Resuming a game enables to fix that.
@@ -263,7 +322,12 @@ class Controller:
             .join(Answer)
             .join(Question)
             .filter(
-                and_(Question.col == col, Question.row == row, Answer.response == Response.good)
+                and_(
+                    Controller._in_current_round(),
+                    Question.col == col,
+                    Question.row == row,
+                    Answer.response == Response.good,
+                )
             )
             .first()
         )
@@ -350,7 +414,7 @@ class Controller:
             _q.category
             for _q in db.session.query(Question.category)
             .distinct()
-            .filter(Question.final == False)  # noqa: E712
+            .filter(Question.final == False, Controller._in_current_round())  # noqa: E712
             .order_by(Question.col)
         ]
 
@@ -358,7 +422,9 @@ class Controller:
     def get_question(column, row):
         app.logger.info("Question requested for row: {} and col: {}".format(row, column))
 
-        condition = and_(Question.row == row, Question.col == column)
+        condition = and_(
+            Controller._in_current_round(), Question.row == row, Question.col == column
+        )
         _q = Question.query.filter(condition).one()
         return {
             "text": question_to_html(_q.text),
@@ -378,13 +444,21 @@ class Controller:
     @staticmethod
     def is_final_question():
         """Is there a final question for this game?"""
-        return Question.query.filter(Question.final == True).one_or_none() is not None  # noqa: E712
+        return (
+            Question.query.filter(
+                Question.final == True,  # noqa: E712
+                Controller._in_current_round(),
+            ).one_or_none()
+            is not None
+        )
 
     @staticmethod
     def get_answer(column, row):
         app.logger.info("Answer requested for row: {} and col: {}".format(row, column))
 
-        condition = and_(Question.row == row, Question.col == column)
+        condition = and_(
+            Controller._in_current_round(), Question.row == row, Question.col == column
+        )
         _q = Question.query.filter(condition).one()
         _a = Answer.query.filter(Answer.question_id == _q.id).all()
         if len(_a) == 0:
@@ -406,7 +480,9 @@ class Controller:
         app.logger.info("Answers submitted for question ({}, {}): {}".format(column, row, answers))
         # Answers looks like: ('team1', '-1'), ('team2', '1'), ('team3', '0')]
 
-        condition = and_(Question.row == row, Question.col == column)
+        condition = and_(
+            Controller._in_current_round(), Question.row == row, Question.col == column
+        )
         _q = Question.query.filter(condition).one()
 
         # Is there already an answer? If so update answers
@@ -435,7 +511,9 @@ class Controller:
             )
         )
 
-        condition = and_(Question.row == row, Question.col == column)
+        condition = and_(
+            Controller._in_current_round(), Question.row == row, Question.col == column
+        )
         _q = Question.query.filter(condition).one()
 
         # Delete existing answers
@@ -454,8 +532,12 @@ class Controller:
     @staticmethod
     def _get_questions_status():
         """Full status about all questions"""
-        questions = db.session.query(Question.row, Question.col, Answer).outerjoin(Answer).all()
-        return questions
+        return (
+            db.session.query(Question.row, Question.col, Answer)
+            .outerjoin(Answer)
+            .filter(Controller._in_current_round())
+            .all()
+        )
 
     @staticmethod
     def get_questions_status_for_viewer():
