@@ -184,6 +184,16 @@ def create_app():
         app.guest = None
 
         from ceopardy.controller import Controller
+        from ceopardy.model import SCHEMA_VERSION
+        from ceopardy.utils import move_aside_outdated_db
+
+        backup = move_aside_outdated_db(
+            os.path.join(config["BASE_DIR"], config["DATABASE_FILENAME"]), SCHEMA_VERSION
+        )
+        if backup:
+            app.logger.warning(
+                "ceopardy.db was written by an earlier version; moved it to %s", backup
+            )
 
         db.create_all()
         app.controller = Controller()

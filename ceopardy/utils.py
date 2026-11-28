@@ -21,7 +21,9 @@ import html
 import os
 import re
 import secrets
+import sqlite3
 from collections.abc import Iterable, Mapping
+from datetime import datetime
 from urllib.parse import urlsplit, urlunsplit
 
 from ceopardy.config import config
@@ -278,3 +280,33 @@ def soundboard_link(public_url: str, token: str) -> str:
     parts = urlsplit(public_url)
     path = parts.path.rsplit("/", 1)[0] + "/soundboard.html"
     return urlunsplit((parts.scheme, parts.netloc, path, parts.query, token))
+
+
+def backup_timestamp() -> str:
+    return datetime.now().strftime("%Y-%m-%d_%H%M")
+
+
+def move_aside_outdated_db(db_path: str, schema_version: int) -> str | None:
+    """
+    Rename a game database written with another schema version to a
+    timestamped backup next to it. Returns the backup's path, or None when
+    there is nothing to move.
+    """
+    if not os.path.exists(db_path):
+        return None
+    conn = sqlite3.connect(db_path)
+    try:
+        try:
+            row = conn.execute("SELECT schema_version FROM game LIMIT 1").fetchone()
+        except sqlite3.OperationalError:
+            return None
+    finally:
+        conn.close()
+    if row is None or row[0] == schema_version:
+        return None
+    backup = os.path.join(
+        os.path.dirname(db_path),
+        "ceopardy_{}_schema-v{}.db".format(backup_timestamp(), row[0]),
+    )
+    os.rename(db_path, backup)
+    return backup

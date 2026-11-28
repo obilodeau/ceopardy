@@ -18,7 +18,6 @@
 import os
 import threading
 from collections import OrderedDict
-from datetime import datetime
 
 from flask import current_app as app
 from sqlalchemy import and_
@@ -39,6 +38,7 @@ from ceopardy.model import (
     Team,
 )
 from ceopardy.utils import (
+    backup_timestamp,
     new_buzzer_token,
     parse_gamefile,
     parse_question_id,
@@ -580,9 +580,7 @@ class Controller:
         """
         # TODO we might need to lock this thing to avoid state issues with viewers
         previous_roundfile = Game.query.one().round_filename
-        _bkp_name = "ceopardy_{}_{}.db".format(
-            datetime.now().strftime("%Y-%m-%d_%H%M"), previous_roundfile
-        )
+        _bkp_name = "ceopardy_{}_{}.db".format(backup_timestamp(), previous_roundfile)
         # The live DB and its backups sit next to the user's data/ directory
         # (matches SQLALCHEMY_DATABASE_URI in ceopardy/__init__.py).
         db_path = os.path.join(config["BASE_DIR"], config["DATABASE_FILENAME"])
