@@ -10,6 +10,8 @@ const game = useGameStore();
 
 const roundfiles = ref<string[]>([]);
 const showRoundfiles = ref(false);
+const showNextRoundfiles = ref(false);
+const rounds = ref<1 | 2>(1);
 const mustInit = ref(true);
 
 onMounted(async () => {
@@ -21,7 +23,13 @@ onMounted(async () => {
 });
 
 async function startNew(filename: string): Promise<void> {
-  await api.init({ action: "new", name: filename });
+  await api.init({ action: "new", name: filename, rounds: rounds.value });
+  await game.refresh();
+  router.push({ name: "host" });
+}
+
+async function startNextRound(filename: string): Promise<void> {
+  await api.init({ action: "next-round", name: filename });
   await game.refresh();
   router.push({ name: "host" });
 }
@@ -45,6 +53,17 @@ async function resume(): Promise<void> {
     </div>
 
     <div v-if="showRoundfiles" class="start-menu">
+      <template v-for="n in [1, 2] as const" :key="n">
+        <span v-if="n > 1" style="color: #d5c19c"> · </span>
+        <a
+          :style="{ fontWeight: rounds === n ? 'bold' : 'normal' }"
+          @click="rounds = n"
+          >{{ n }} {{ n === 1 ? "round" : "rounds" }}</a
+        >
+      </template>
+    </div>
+
+    <div v-if="showRoundfiles" class="start-menu">
       <template v-for="(file, i) in roundfiles" :key="file">
         <span v-if="i > 0" style="color: #d5c19c"> · </span>
         <a @click="startNew(file)">{{ file }}</a>
@@ -54,9 +73,32 @@ async function resume(): Promise<void> {
       </div>
     </div>
 
-    <div v-if="!mustInit && game.game_state === 'finished'" class="start-menu">
+    <template v-if="!mustInit && game.isBetweenRounds">
+      <div class="start-menu">
+        <a @click="showNextRoundfiles = !showNextRoundfiles"
+          >Start Round {{ game.round + 1 }}</a
+        >
+      </div>
+
+      <div v-if="showNextRoundfiles" class="start-menu">
+        <template v-for="(file, i) in roundfiles" :key="file">
+          <span v-if="i > 0" style="color: #d5c19c"> · </span>
+          <a @click="startNextRound(file)">{{ file }}</a>
+        </template>
+        <div v-if="roundfiles.length === 0" style="margin-top: 10px">
+          No round files found in <code>data/</code>.
+        </div>
+      </div>
+    </template>
+
+    <div
+      v-if="!mustInit && (game.isBetweenRounds || game.isFinished)"
+      class="start-menu"
+    >
       <i class="fa-solid fa-rotate-left" />
-      <a @click="resume">Resume Last Game</a>
+      <a @click="resume">{{
+        game.rounds > 1 ? `Resume Round ${game.round}` : "Resume Last Game"
+      }}</a>
     </div>
 
     <div style="flex-grow: 1" />
