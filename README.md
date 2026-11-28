@@ -65,7 +65,7 @@ Then scaffold a per-game directory and start the server:
 
     mkdir my-game && cd my-game
     ceopardy init               # writes data/, game-media/ and soundboard/
-    # edit data/Questions.cp and data/1st.round to set up your game
+    # edit data/Questions.cp, data/1st.round and data/2nd.round to set up your game
     ceopardy serve              # starts the server on http://127.0.0.1:5000/
     ceopardy serve --debug      # add verbose logging + auto-reload
     ceopardy serve --online     # sounds on the viewer, web buzzers for players
@@ -74,6 +74,14 @@ Open the two URLs `ceopardy serve` prints:
 
 - Viewer: <http://localhost:5000/> — what the crowd sees on the projector.
 - Host:   <http://localhost:5000/host> — what you (the operator) drive.
+
+### Two-round games
+
+On *New Game*, choose *2 rounds* before picking the first round file. The
+finish control then ends round 1 instead of the game. Pick the round 2 file
+from *Start Round 2* on the start screen. Teams and links stay as they are and
+scores carry over. Finishing round 2 ends the game, and *Resume Round N* goes
+back to the round you just finished.
 
 ### Online events
 
@@ -140,6 +148,10 @@ directory you run `ceopardy` from, so **keep one directory per game**.
 > submits points, so a crash doesn't lose the game state. The flipside is
 > that games must be finalized (click "Game over") before a new one can be
 > started in the same directory.
+>
+> A `ceopardy.db` written by an earlier version can't be read. On first start
+> it is renamed to `ceopardy_<timestamp>_schema-v<N>.db` and a fresh one is
+> created, so finish games before upgrading.
 
 
 ## Hacking on Ceopardy (developers)
