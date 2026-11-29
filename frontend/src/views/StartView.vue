@@ -1,41 +1,45 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { api } from "@/api";
+import RoundFilePicker from "@/components/RoundFilePicker.vue";
 import { useGameStore } from "@/stores/game";
+import type { InitPayload } from "@/types";
 
 const router = useRouter();
 const game = useGameStore();
 
 const roundfiles = ref<string[]>([]);
-const showRoundfiles = ref(false);
-const showNextRoundfiles = ref(false);
 const rounds = ref<1 | 2>(1);
-const mustInit = ref(true);
+const newGameFile = ref("");
+const nextRoundFile = ref("");
+const showNewGame = ref(false);
+const error = ref("");
+
+const hasGame = computed(
+  () => game.initialized && game.game_state !== "uninitialized",
+);
+const nextRound = computed(() => game.round + 1);
 
 onMounted(async () => {
   roundfiles.value = await api.roundfiles();
-  // If a game has already been played the server lets us resume it.
-  mustInit.value = !game.initialized
-    ? true
-    : game.game_state === "uninitialized";
+  newGameFile.value = roundfiles.value[0] ?? "";
 });
 
-async function startNew(filename: string): Promise<void> {
-  await api.init({ action: "new", name: filename, rounds: rounds.value });
-  await game.refresh();
-  router.push({ name: "host" });
-}
+// The game state may land after the file list, so follow both.
+watch([roundfiles, () => game.round_file], ([files, played]) => {
+  nextRoundFile.value = files.find((f) => f !== played) ?? files[0] ?? "";
+});
 
-async function startNextRound(filename: string): Promise<void> {
-  await api.init({ action: "next-round", name: filename });
-  await game.refresh();
-  router.push({ name: "host" });
-}
-
-async function resume(): Promise<void> {
-  await api.init({ action: "resume" });
+async function init(payload: InitPayload): Promise<void> {
+  error.value = "";
+  try {
+    await api.init(payload);
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e);
+    return;
+  }
   await game.refresh();
   router.push({ name: "host" });
 }
@@ -46,60 +50,82 @@ async function resume(): Promise<void> {
     <div style="flex-grow: 1" />
     <div class="start-title">Ceopardy!</div>
 
-    <div class="start-menu">
-      <i class="fa-solid fa-arrow-right animate-horizontal-right" />
-      <a @click="showRoundfiles = !showRoundfiles">New Game</a>
-      <i class="fa-solid fa-arrow-left animate-horizontal-left" />
+    <div v-if="game.isBetweenRounds" class="start-status">
+      Round {{ game.round }} of {{ game.rounds }} is over.<br />
+      Scores carry into round {{ nextRound }}.
+    </div>
+    <div v-else-if="game.isFinished" class="start-status">Game over.</div>
+
+    <section v-if="game.isBetweenRounds" class="start-panel">
+      <h2>Start round {{ nextRound }}</h2>
+      <h3>Round {{ nextRound }} file <small>(data/*.round)</small></h3>
+      <RoundFilePicker
+        v-model="nextRoundFile"
+        :files="roundfiles"
+        name="next-round-file"
+      />
+      <button
+        class="start-button"
+        :disabled="!nextRoundFile"
+        @click="init({ action: 'next-round', name: nextRoundFile })"
+      >
+        <i class="fa-solid fa-play" /> Start round {{ nextRound }}
+      </button>
+    </section>
+
+    <div v-if="game.isBetweenRounds || game.isFinished" class="start-menu">
+      <a @click="init({ action: 'resume' })">
+        <i class="fa-solid fa-rotate-left" />
+        {{
+          game.rounds > 1 ? `Resume round ${game.round}` : "Resume last game"
+        }}
+      </a>
     </div>
 
-    <div v-if="showRoundfiles" class="start-menu">
-      <template v-for="n in [1, 2] as const" :key="n">
-        <span v-if="n > 1" style="color: #d5c19c"> · </span>
-        <a
-          :style="{ fontWeight: rounds === n ? 'bold' : 'normal' }"
-          @click="rounds = n"
-          >{{ n }} {{ n === 1 ? "round" : "rounds" }}</a
-        >
-      </template>
+    <div v-if="hasGame && !showNewGame" class="start-menu">
+      <a @click="showNewGame = true"
+        ><i class="fa-solid fa-plus" /> New game…</a
+      >
     </div>
 
-    <div v-if="showRoundfiles" class="start-menu">
-      <template v-for="(file, i) in roundfiles" :key="file">
-        <span v-if="i > 0" style="color: #d5c19c"> · </span>
-        <a @click="startNew(file)">{{ file }}</a>
-      </template>
-      <div v-if="roundfiles.length === 0" style="margin-top: 10px">
-        No round files found in <code>data/</code>.
+    <section v-if="!hasGame || showNewGame" class="start-panel">
+      <h2>New game</h2>
+      <p v-if="hasGame" class="start-hint">
+        The current game is backed up first.
+      </p>
+
+      <h3>1. Number of rounds</h3>
+      <div class="start-segmented" role="radiogroup">
+        <label :class="{ selected: rounds === 1 }">
+          <input v-model="rounds" type="radio" name="rounds" :value="1" />
+          One round
+        </label>
+        <label :class="{ selected: rounds === 2 }">
+          <input v-model="rounds" type="radio" name="rounds" :value="2" />
+          Two rounds
+        </label>
       </div>
-    </div>
 
-    <template v-if="!mustInit && game.isBetweenRounds">
-      <div class="start-menu">
-        <a @click="showNextRoundfiles = !showNextRoundfiles"
-          >Start Round {{ game.round + 1 }}</a
-        >
-      </div>
+      <h3>2. Round 1 file <small>(data/*.round)</small></h3>
+      <RoundFilePicker
+        v-model="newGameFile"
+        :files="roundfiles"
+        name="new-game-file"
+      />
+      <p v-if="rounds === 2" class="start-hint">
+        You'll pick the round 2 file when round 1 ends.
+      </p>
 
-      <div v-if="showNextRoundfiles" class="start-menu">
-        <template v-for="(file, i) in roundfiles" :key="file">
-          <span v-if="i > 0" style="color: #d5c19c"> · </span>
-          <a @click="startNextRound(file)">{{ file }}</a>
-        </template>
-        <div v-if="roundfiles.length === 0" style="margin-top: 10px">
-          No round files found in <code>data/</code>.
-        </div>
-      </div>
-    </template>
+      <button
+        class="start-button"
+        :disabled="!newGameFile"
+        @click="init({ action: 'new', name: newGameFile, rounds })"
+      >
+        <i class="fa-solid fa-play" /> Start game
+      </button>
+    </section>
 
-    <div
-      v-if="!mustInit && (game.isBetweenRounds || game.isFinished)"
-      class="start-menu"
-    >
-      <i class="fa-solid fa-rotate-left" />
-      <a @click="resume">{{
-        game.rounds > 1 ? `Resume Round ${game.round}` : "Resume Last Game"
-      }}</a>
-    </div>
+    <div v-if="error" class="start-error">{{ error }}</div>
 
     <div style="flex-grow: 1" />
   </div>

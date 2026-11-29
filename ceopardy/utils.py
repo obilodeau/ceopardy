@@ -154,7 +154,7 @@ def list_roundfiles():
 
     _glob = config["BASE_DIR"] + "data/*.round"
     # return file names only
-    return [os.path.basename(_f) for _f in glob.glob(_glob)]
+    return sorted(os.path.basename(_f) for _f in glob.glob(_glob))
 
 
 def parse_question_id(qid):

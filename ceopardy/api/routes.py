@@ -138,6 +138,7 @@ def _full_state_payload():
         "game_state": game_state,
         "round": game.round,
         "rounds": game.rounds,
+        "round_file": game.round_filename,
         "config": _public_config(),
         "messages": config.get("MESSAGES", []),
         # Sound registry lives server-side; the front-end plays whatever it

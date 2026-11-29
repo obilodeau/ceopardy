@@ -730,6 +730,7 @@ svg:hover polygon {
 /* Start view */
 .start-container {
   height: 100vh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   color: #d5c19c;
@@ -755,29 +756,100 @@ svg:hover polygon {
 .start-menu a:hover {
   color: var(--ceopardy-gold);
 }
-.animate-horizontal-left {
-  animation: horizontal-left 2s ease infinite;
+.start-status {
+  text-align: center;
+  font-family: 'Oleo Script', Helvetica, sans-serif;
+  font-size: calc(1.2vh + 0.8vw);
+  padding-bottom: 10px;
 }
-.animate-horizontal-right {
-  animation: horizontal-right 2s ease infinite;
+.start-panel {
+  align-self: center;
+  min-width: min(28em, 90vw);
+  margin: 10px 0;
+  padding: 10px 24px 20px;
+  border: 2px solid #d5c19c;
+  border-radius: 8px;
 }
-@keyframes horizontal-left {
-  0% { transform: translate(0, 0); }
-  6% { transform: translate(-5px, 0); }
-  12% { transform: translate(0, 0); }
-  18% { transform: translate(-5px, 0); }
-  24% { transform: translate(0, 0); }
-  30% { transform: translate(-5px, 0); }
-  36%, 100% { transform: translate(0, 0); }
+.start-panel h2 {
+  margin: 0 0 6px;
+  text-align: center;
+  font-family: 'Oleo Script', Helvetica, sans-serif;
+  font-size: calc(1.5vh + 1vw);
+  font-weight: normal;
 }
-@keyframes horizontal-right {
-  0% { transform: translate(0, 0); }
-  6% { transform: translate(5px, 0); }
-  12% { transform: translate(0, 0); }
-  18% { transform: translate(5px, 0); }
-  24% { transform: translate(0, 0); }
-  30% { transform: translate(5px, 0); }
-  36%, 100% { transform: translate(0, 0); }
+.start-panel h3 {
+  margin: 14px 0 6px;
+  font-size: calc(0.9vh + 0.6vw);
+}
+.start-panel h3 small {
+  font-weight: normal;
+  opacity: 0.7;
+}
+.start-files {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 1em;
+}
+.start-file {
+  cursor: pointer;
+  font-family: monospace;
+  font-size: calc(0.9vh + 0.6vw);
+}
+.start-file input {
+  accent-color: var(--ceopardy-gold);
+}
+.start-segmented {
+  display: inline-flex;
+  margin-left: 1em;
+  border: 2px solid var(--ceopardy-gold);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.start-segmented label {
+  cursor: pointer;
+  padding: 4px 14px;
+}
+.start-segmented label.selected {
+  background: var(--ceopardy-gold);
+  color: #391f0c;
+}
+.start-segmented input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.start-hint {
+  margin: 8px 0 0;
+  font-style: italic;
+  opacity: 0.8;
+}
+.start-empty {
+  padding-left: 1em;
+}
+.start-button {
+  display: block;
+  margin: 18px auto 0;
+  padding: 6px 22px;
+  cursor: pointer;
+  border: none;
+  border-radius: 6px;
+  background: var(--ceopardy-gold);
+  color: #391f0c;
+  font-family: 'Oleo Script', Helvetica, sans-serif;
+  font-size: calc(1.2vh + 0.8vw);
+}
+.start-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.start-error {
+  align-self: center;
+  max-width: 90vw;
+  color: var(--ceopardy-wrong);
+  background: #fff3;
+  padding: 6px 12px;
+  border-radius: 6px;
 }
 
 /* Range input (kept from original custom.css) */

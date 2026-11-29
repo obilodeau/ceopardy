@@ -78,6 +78,7 @@ export interface ServerState {
   game_state?: GameState;
   round?: number;
   rounds?: number;
+  round_file?: string | null;
   teams?: Team[];
   categories?: string[];
   questions?: QuestionsMap;
