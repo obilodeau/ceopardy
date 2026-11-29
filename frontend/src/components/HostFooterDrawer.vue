@@ -10,11 +10,9 @@ const customText = ref("");
 const isOpen = computed(() => game.ui_state["container-footer"] === "slide-up");
 const currentMessage = computed(() => game.ui_state.message);
 
-// The "Custom" entry reads from the edit box instead of its own body. An
-// operator is free to drop it from their MESSAGES config, hence the -1.
-const customIdx = computed(() =>
-  game.messages.findIndex((m) => m.title === "Custom"),
-);
+// The entry flagged custom reads from the edit box instead of its own body.
+// An operator is free to drop it from their MESSAGES config, hence the -1.
+const customIdx = computed(() => game.messages.findIndex((m) => m.custom));
 const customMid = computed(() =>
   customIdx.value >= 0 ? messageId(customIdx.value) : "",
 );

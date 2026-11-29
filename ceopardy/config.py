@@ -31,7 +31,8 @@ config = {
             "text": "It seems we're having some trouble, hang in there!",
         },
         {"title": "Break", "text": "On a short break, we'll be right back after these messages."},
-        {"title": "Custom", "text": ""},
+        # The entry flagged custom shows the host's edit box instead of its text.
+        {"title": "Custom", "text": "", "custom": True},
     ],
     # User data (data/, game-media/, ceopardy.db, ...) is resolved relative
     # to the operator's working directory. Run `ceopardy` from a directory
