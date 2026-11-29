@@ -22,7 +22,7 @@ from flask import current_app as app
 
 from ceopardy import VERSION, db
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 # TODO save a game in progress
 # TODO load a game in progress
 # TODO refactor to GameModel?
@@ -33,6 +33,7 @@ class GameState(Enum):
     in_round = 1
     in_final = 2
     finished = 3
+    between_rounds = 4
 
 
 class Game(db.Model):
@@ -41,9 +42,13 @@ class Game(db.Model):
     ceopardy_version = db.Column(db.String(16))
     schema_version = db.Column(db.Integer)
     round_filename = db.Column(db.String(255))
+    rounds = db.Column(db.Integer)
+    round = db.Column(db.Integer)
 
     def __init__(self):
         self.state = GameState.uninitialized
+        self.rounds = 1
+        self.round = 1
         self.ceopardy_version = VERSION
         self.schema_version = SCHEMA_VERSION
 
@@ -80,10 +85,13 @@ class Question(db.Model):
     double = db.Column(db.Boolean)
     row = db.Column(db.Integer)
     col = db.Column(db.Integer)
+    round = db.Column(db.Integer)
 
     answers = db.relationship("Answer", back_populates="question")
 
-    def __init__(self, text, score_original, category, row, col, final=False, double=False):
+    def __init__(
+        self, text, score_original, category, row, col, final=False, double=False, round=1
+    ):
         self.text = text
         self.score_original = score_original
         self.category = category
@@ -91,6 +99,7 @@ class Question(db.Model):
         self.col = col
         self.final = final
         self.double = double
+        self.round = round
 
     def __repr__(self):
         return "<Question {} for {} at col {} row {}>".format(
@@ -177,7 +186,7 @@ class SoundboardLink(db.Model):
 
 class State(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(10), unique=True)
+    name = db.Column(db.String(32), unique=True)
     value = db.Column(db.String(4096))
 
     def __init__(self, name, value):

@@ -3,18 +3,6 @@
 Changes worth making that would break existing games, saved databases or
 operator configs. Parked here until a major release makes them cheap.
 
-## Database schema
-
-- Widen `State.name` from `db.String(10)`
-  ([model.py](../ceopardy/model.py)). Half the keys in use are already over
-  the limit -- `dailydouble-wager` (17), `overlay-question` and
-  `container-header` (16), `message-text` (12) -- and only SQLite's habit of
-  ignoring `VARCHAR` lengths keeps it working. Any move to a stricter engine
-  breaks the host drawers.
-- Widening it needs a migration, and the project has no migration tooling; a
-  major release is the natural place to add one or to declare old databases
-  unsupported.
-
 ## Configuration
 
 - Identify the custom message entry with an explicit flag (`custom: true`)

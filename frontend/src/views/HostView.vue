@@ -103,9 +103,10 @@ function onRoulette(): void {
   api.roulette();
 }
 async function onFinish(): Promise<void> {
-  if (
-    window.confirm("Bring the game to the final round (if any). Are you sure?")
-  ) {
+  const message = game.hasNextRound
+    ? `End round ${game.round}? You'll pick the round ${game.round + 1} file next.`
+    : "Bring the game to the final round (if any). Are you sure?";
+  if (window.confirm(message)) {
     await api.finish();
     router.push({ name: "start" });
   }

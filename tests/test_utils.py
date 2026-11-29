@@ -22,7 +22,9 @@ These tests cover functions that have no Flask or database dependencies
 and can run without any app context.
 """
 
+import os
 import re
+import sqlite3
 
 import pytest
 
@@ -33,9 +35,11 @@ from ceopardy.utils import (
     filter_answer_form,
     list_sounds,
     match_buzzer_token,
+    move_aside_outdated_db,
     new_buzzer_token,
     parse_locked_out,
     parse_question_id,
+    parse_round_count,
     question_to_html,
     soundboard_link,
     split_locked_out,
@@ -274,3 +278,67 @@ def test_soundboard_link_swaps_the_page_and_puts_the_token_in_the_fragment(publi
     link = soundboard_link(public_url, "tok")
     assert link == expected
     assert link.endswith("#tok") and link.count("tok") == 1
+
+
+def _make_db(path, version=None):
+    conn = sqlite3.connect(path)
+    if version is not None:
+        conn.execute("CREATE TABLE game (id INTEGER PRIMARY KEY, schema_version INTEGER)")
+        conn.execute("INSERT INTO game (schema_version) VALUES (?)", (version,))
+    else:
+        conn.execute("CREATE TABLE other (id INTEGER PRIMARY KEY)")
+    conn.commit()
+    conn.close()
+
+
+def test_move_aside_outdated_db_moves_old_version(tmp_path):
+    db = tmp_path / "ceopardy.db"
+    _make_db(db, 1)
+    backup = move_aside_outdated_db(str(db), 2)
+    assert backup is not None
+    assert not db.exists()
+    assert re.fullmatch(r"ceopardy_\d{4}-\d{2}-\d{2}_\d{4}_schema-v1\.db", os.path.basename(backup))
+    assert os.path.exists(backup)
+
+
+def test_move_aside_outdated_db_keeps_current_version(tmp_path):
+    db = tmp_path / "ceopardy.db"
+    _make_db(db, 2)
+    assert move_aside_outdated_db(str(db), 2) is None
+    assert db.exists()
+
+
+def test_move_aside_outdated_db_missing_file(tmp_path):
+    assert move_aside_outdated_db(str(tmp_path / "ceopardy.db"), 2) is None
+
+
+def test_move_aside_outdated_db_no_game_table(tmp_path):
+    db = tmp_path / "ceopardy.db"
+    _make_db(db)
+    assert move_aside_outdated_db(str(db), 2) is None
+    assert db.exists()
+
+
+def test_move_aside_outdated_db_empty_game_table(tmp_path):
+    db = tmp_path / "ceopardy.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE game (id INTEGER PRIMARY KEY, schema_version INTEGER)")
+    conn.commit()
+    conn.close()
+    assert move_aside_outdated_db(str(db), 2) is None
+    assert db.exists()
+
+
+def test_parse_round_count_defaults_to_one():
+    assert parse_round_count(None) == 1
+
+
+@pytest.mark.parametrize("value", [1, 2])
+def test_parse_round_count_accepts_one_and_two(value):
+    assert parse_round_count(value) == value
+
+
+@pytest.mark.parametrize("value", [0, 3, True, False, "2", 1.0, [2]])
+def test_parse_round_count_rejects_the_rest(value):
+    with pytest.raises(GameProblem):
+        parse_round_count(value)

@@ -25,7 +25,12 @@ export interface AppConfig {
   DAILYDOUBLE_WAIGER_MIN?: number;
 }
 
-export type GameState = "uninitialized" | "in_round" | "in_final" | "finished";
+export type GameState =
+  | "uninitialized"
+  | "in_round"
+  | "in_final"
+  | "finished"
+  | "between_rounds";
 
 export interface UiState {
   question: string;
@@ -71,6 +76,9 @@ export interface ServerMessage {
 export interface ServerState {
   config?: AppConfig;
   game_state?: GameState;
+  round?: number;
+  rounds?: number;
+  round_file?: string | null;
   teams?: Team[];
   categories?: string[];
   questions?: QuestionsMap;
@@ -198,8 +206,9 @@ export interface SelectQuestionResponse {
 }
 
 export interface InitPayload {
-  action: "new" | string;
-  [key: string]: unknown;
+  action: "new" | "next-round" | "resume";
+  name?: string;
+  rounds?: 1 | 2;
 }
 
 export interface BuzzerLinksResponse {

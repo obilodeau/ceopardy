@@ -44,6 +44,10 @@ interface GameStoreState {
   initialized: boolean;
   config: AppConfig;
   game_state: GameState;
+  round: number;
+  rounds: number;
+  // The file the current round was loaded from.
+  round_file: string;
   teams: Team[];
   categories: string[];
   questions: QuestionsMap;
@@ -83,6 +87,9 @@ export const useGameStore = defineStore("game", {
     initialized: false,
     config: {}, // populated from /api/v1/state on connect
     game_state: "uninitialized",
+    round: 1,
+    rounds: 1,
+    round_file: "",
     teams: [], // [{tid, name, score}]
     categories: [], // ['Cat1', ...]
     questions: {}, // { c1q1: { answered: bool, team_scores: {team1: 100} } }
@@ -134,6 +141,8 @@ export const useGameStore = defineStore("game", {
     isInProgress: (s): boolean =>
       s.game_state === "in_round" || s.game_state === "in_final",
     isFinished: (s): boolean => s.game_state === "finished",
+    isBetweenRounds: (s): boolean => s.game_state === "between_rounds",
+    hasNextRound: (s): boolean => s.round < s.rounds,
     teamByTid:
       (s) =>
       (tid: string): Team | undefined =>
@@ -172,6 +181,10 @@ export const useGameStore = defineStore("game", {
     applyServerState(data: ServerState): void {
       if (data.config) this.config = { ...this.config, ...data.config };
       if (data.game_state) this.game_state = data.game_state;
+      if (data.round) this.round = data.round;
+      if (data.rounds) this.rounds = data.rounds;
+      if (data.round_file !== undefined)
+        this.round_file = data.round_file ?? "";
       if (data.teams) this.teams = data.teams;
       if (data.categories) this.categories = data.categories;
       if (data.questions) this.questions = data.questions;
