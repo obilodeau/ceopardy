@@ -101,17 +101,26 @@ it loads round `round + 1`, sets `Game.round`, `Game.round_filename` and
 - `resume`: move `between_rounds` or `finished` back to `in_round` without
   changing `Game.round`. Between rounds that resumes round 1, after the game
   that resumes the last round.
-- The state payload gains top-level `round` and `rounds`.
+- The state payload gains top-level `round`, `rounds` and `round_file`
+  (the current round's file, used to preselect a different file for
+  round 2).
+- `/roundfiles` returns the files sorted, so the list and its preselection
+  are stable.
 
 ### Frontend
 
 - Store: `round` and `rounds` state, plus getters `isBetweenRounds` and
   `hasNextRound` (`round < rounds`), so components don't repeat the
   comparison.
-- `StartView`: a one/two rounds choice next to *New Game*'s file list,
-  passed as `rounds`. Between rounds it also shows *Start Round 2* with its
-  own file list, and *Resume Round N* is shown for `between_rounds` as well
-  as `finished`.
+- `StartView`: a *New game* panel with two labelled steps, a *One round* /
+  *Two rounds* toggle and the round 1 file as a radio list of `data/*.round`,
+  and a *Start game* button. Picking a file only selects it, so nothing
+  starts by accident. The panel is open when there is no game and collapsed
+  behind *New game…* otherwise, with a note that the current game is backed
+  up. Between rounds, a status line says the round is over and scores carry
+  over, and a *Start round 2* panel has its own file list and button. *Resume
+  round N* is shown for `between_rounds` as well as `finished`. Both file
+  lists share a `RoundFilePicker` component.
 - `HostView.onFinish`: the confirmation text depends on `hasNextRound`.
 - The viewer needs no change: the end-of-round message arrives as
   `overlay-big`, like the end-of-game one.

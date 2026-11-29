@@ -30,7 +30,7 @@
 ## 4. Frontend
 
 - [x] 4.1 In `frontend/src/types.ts`, add `between_rounds` to `GameState` and `round`/`rounds` to `ServerState`. Add `rounds` to `InitPayload` and the `next-round` action, and add an `api` helper if it reads better than a bare `init`. In `frontend/src/stores/game.ts`, add `round`/`rounds` state applied from the server, plus `isBetweenRounds` and `hasNextRound` getters. `make frontend-type-check` passes.
-- [x] 4.2 In `frontend/src/views/StartView.vue`, add a one/two rounds choice (default one) to the *New Game* file list, sent as `rounds`. Between rounds, show *Start Round 2* with its own file list, which calls `next-round` and goes to the host page. Show *Resume Round N* when the game is between rounds or finished.
+- [x] 4.2 In `frontend/src/views/StartView.vue`, replace the *New Game* toggle and its arrows with a *New game* panel: step 1 a *One round* / *Two rounds* toggle (default one), step 2 the round 1 file as a radio list labelled `data/*.round` (first file preselected, empty-state message), and a *Start game* button. Collapse the panel behind *New game…* when a game exists, noting the backup. Between rounds, show a status line and a *Start round 2* panel with its own file list, preselecting the first file other than round 1's (`round_file` in the state), and a *Start round 2* button. Show *Resume round N* when the game is between rounds or finished. Share the file list as a `RoundFilePicker` component, return `/roundfiles` sorted, and show `/init` errors on the page.
 - [x] 4.3 In `frontend/src/views/HostView.vue`, base `onFinish`'s confirmation on `hasNextRound` ("End round 1? You'll pick the round 2 file next." versus today's text). `make frontend-lint` and `make frontend-type-check` pass.
 
 ## 5. Templates and docs

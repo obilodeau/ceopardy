@@ -77,11 +77,11 @@ Open the two URLs `ceopardy serve` prints:
 
 ### Two-round games
 
-On *New Game*, choose *2 rounds* before picking the first round file. The
-finish control then ends round 1 instead of the game. Pick the round 2 file
-from *Start Round 2* on the start screen. Teams and links stay as they are and
-scores carry over. Finishing round 2 ends the game, and *Resume Round N* goes
-back to the round you just finished.
+In the *New game* panel, choose *Two rounds*, pick the round 1 file and click
+*Start game*. The finish control then ends round 1 instead of the game, and
+the start screen offers *Start round 2* with its own file list. Teams and
+links stay as they are and scores carry over. Finishing round 2 ends the game,
+and *Resume round N* goes back to the round you just finished.
 
 ### Online events
 
