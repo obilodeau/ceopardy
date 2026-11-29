@@ -40,12 +40,12 @@
 
 ## 6. Integration
 
-- [ ] 6.1 With `make run`, play a two-round game with the host and viewer open: score some clues in round 1, including a daily double, then finish. Check that:
+- [x] 6.1 With `make run`, play a two-round game with the host and viewer open: score some clues in round 1, including a daily double, then finish. Check that:
   - The viewer shows the end-of-round message, and `/host` redirects to the start screen.
   - Round 2 starts from `2nd.round` with the totals carried over.
   - A round 2 daily double's maximum wager is the cumulative score.
   - Finishing round 2 shows the end-of-game message.
   - Resume brings back round 2.
   - A one-round game still behaves as before.
-- [ ] 6.2 In online mode (`CEOPARDY_ONLINE=1 make run`), check that a buzzer page and the soundboard page connected in round 1 still work in round 2 without new links.
+- [x] 6.2 In online mode (`CEOPARDY_ONLINE=1 make run`), check that a buzzer page and the soundboard page connected in round 1 still work in round 2 without new links.
 - [x] 6.3 Run `make format` and `make ci`; everything passes.
