@@ -819,6 +819,10 @@ svg:hover polygon {
   opacity: 0;
   pointer-events: none;
 }
+.start-segmented label:focus-within {
+  outline: 2px solid #d5c19c;
+  outline-offset: -4px;
+}
 .start-hint {
   margin: 8px 0 0;
   font-style: italic;
