@@ -13,6 +13,10 @@ When the configuration has a message flagged `custom: true`, its row SHALL offer
 - **WHEN** the box is open and the host activates the edit control again
 - **THEN** the box closes
 
+#### Scenario: No custom entry configured
+- **WHEN** no entry in the operator's message configuration is flagged `custom: true`
+- **THEN** no row offers an edit control and no box is shown
+
 #### Scenario: Renamed custom entry
 - **WHEN** the operator's configuration has an entry titled `Message perso` flagged `custom: true`
 - **THEN** that row offers the edit control
