@@ -146,8 +146,8 @@ directory you run `ceopardy` from, so **keep one directory per game**.
 
 > **Note:** Ceopardy persists transactions to a SQLite database as the host
 > submits points, so a crash doesn't lose the game state. The flipside is
-> that games must be finalized (click "Game over") before a new one can be
-> started in the same directory.
+> that starting a new game in the same directory first backs up the current
+> one as `ceopardy_<timestamp>_<round file>.db`.
 >
 > A `ceopardy.db` written by an earlier version can't be read. On first start
 > it is renamed to `ceopardy_<timestamp>_schema-v<N>.db` and a fresh one is
