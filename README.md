@@ -21,7 +21,9 @@ arrows at the top and at the bottom of the screen. The top drawer contains
 the functions to change team names and, online, to hand out buzzer and
 soundboard links. The
 bottom drawer provides functions to display a custom message on the board or
-to pause a game.
+to pause a game. Messages can span several lines and use `**bold**`,
+`*italic*`, `` `code` `` and `-` lists; HTML is shown as typed. Ctrl+Enter
+(⌘+Enter on a Mac) puts the custom message on screen.
 
 Teams buzz in with keys `1`, `2`, `3`... (USB buzzers that type a digit), or
 from a web page in online mode. A team marked *Bad* can't buzz again on that
