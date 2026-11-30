@@ -8,10 +8,11 @@ answer without exposing anything else on the internet-facing port.
 
 ## ADDED Requirements
 
-### Requirement: Canvas uses the buzzer link and port
-The canvas SHALL be reached only through a team's buzzer link, on the buzzer
-port. It SHALL use the same link check, per-team player limit, and HTTP
-security headers as the buzzer. No new URL or port is exposed.
+### Requirement: Canvas uses the team's buzzer link on the guest port
+The canvas SHALL be reached only through a team's buzzer link, on the guest
+port, under the rules of the `guest-port` capability. It SHALL accept only a
+team's buzzer secret and apply the same per-team player limit as the buzzer.
+No new URL or port is exposed.
 
 #### Scenario: Valid link during the final round
 - **WHEN** a player opens their team's buzzer link while the game is in the final round
@@ -20,6 +21,10 @@ security headers as the buzzer. No new URL or port is exposed.
 #### Scenario: Invalid link
 - **WHEN** a player opens the buzzer page with a token that matches no team
 - **THEN** the connection is refused and no canvas or drawing is shown
+
+#### Scenario: Soundboard secret
+- **WHEN** a client tries to connect to the canvas with the soundboard secret
+- **THEN** the connection is refused
 
 #### Scenario: Revoked link
 - **WHEN** the host replaces a team's link during the final round
@@ -80,6 +85,10 @@ clear the whole canvas. Both SHALL reach every teammate.
 #### Scenario: Undo
 - **WHEN** a player undoes on the answer canvas
 - **THEN** their most recent stroke on that canvas disappears for the whole team, and teammates' strokes stay
+
+#### Scenario: Undo after a reconnect
+- **WHEN** a player draws a stroke, their connection drops and comes back in the same tab, and they undo
+- **THEN** the stroke they drew before the drop disappears
 
 #### Scenario: Clear
 - **WHEN** a player clears the wager canvas while it is open
