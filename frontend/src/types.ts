@@ -70,6 +70,7 @@ export interface ServerMessage {
   id?: string;
   title?: string;
   text?: string;
+  custom?: boolean;
 }
 
 // /api/v1/state payload (and the equivalent on the "state" socket event).
