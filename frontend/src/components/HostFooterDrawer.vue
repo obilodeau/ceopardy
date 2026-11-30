@@ -36,6 +36,17 @@ async function showCustom(): Promise<void> {
   await api.showMessage(customMid.value, customText.value.trim());
 }
 
+// Plain Enter adds a line; sending to the crowd takes the deliberate chord.
+const sendKey = /Mac|iPhone|iPad/.test(navigator.userAgent)
+  ? "⌘+Enter"
+  : "Ctrl+Enter";
+
+async function onEnter(e: KeyboardEvent): Promise<void> {
+  if (!(e.ctrlKey || e.metaKey) || e.isComposing) return;
+  e.preventDefault();
+  await showCustom();
+}
+
 async function toggleMessage(idx: number): Promise<void> {
   if (messageId(idx) === currentMessage.value) {
     await api.hideMessage();
@@ -53,7 +64,7 @@ async function hideAll(): Promise<void> {
 }
 
 const customEditing = ref(false);
-const customInput = ref<HTMLInputElement | null>(null);
+const customInput = ref<HTMLTextAreaElement | null>(null);
 
 // Reseed the box after a reload. Only ever opens it -- closing stays the
 // pencil's job -- and never overwrites a draft another host window is typing.
@@ -142,13 +153,18 @@ async function toggleCustom(): Promise<void> {
 
         <div class="form-expand">
           <form v-if="customEditing" @submit.prevent="showCustom">
-            <input
+            <textarea
               ref="customInput"
               v-model="customText"
               class="form-color form-edit form-no-form form-text"
+              rows="3"
               autocomplete="off"
               placeholder="Type a message for the crowd screen"
+              @keydown.enter="onEnter"
             />
+            <p class="form-hint">
+              {{ sendKey }} to show. **bold**, *italic*, `code`, - lists
+            </p>
             <div class="form-row form-color">
               <div class="form-expand" />
               <div
@@ -156,8 +172,8 @@ async function toggleCustom(): Promise<void> {
                 :class="{ disabled: !canSubmit }"
                 :title="
                   currentMessage === customMid
-                    ? 'Update the message on screen'
-                    : 'Show this message'
+                    ? `Update the message on screen (${sendKey})`
+                    : `Show this message (${sendKey})`
                 "
                 @click="showCustom"
               >
@@ -165,7 +181,6 @@ async function toggleCustom(): Promise<void> {
               </div>
               <div class="form-expand" />
             </div>
-            <input type="submit" style="display: none" />
           </form>
         </div>
       </div>

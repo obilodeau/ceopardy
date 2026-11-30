@@ -26,6 +26,8 @@ from collections.abc import Iterable, Mapping
 from datetime import datetime
 from urllib.parse import urlsplit, urlunsplit
 
+from markdown_it import MarkdownIt
+
 from ceopardy.config import config
 from ceopardy.exceptions import (
     GamefileParsingError,
@@ -319,3 +321,15 @@ def parse_round_count(value: object) -> int:
     if isinstance(value, int) and not isinstance(value, bool) and value in (1, 2):
         return value
     raise GameProblem("rounds must be 1 or 2")
+
+
+# The "zero" preset escapes raw HTML, and headings, links and images stay
+# plain text: the crowd screen is not a web page anyone clicks on.
+_message_markdown = MarkdownIt("zero", {"breaks": True}).enable(
+    ["emphasis", "backticks", "list", "newline", "escape"]
+)
+
+
+def message_to_html(text: str) -> str:
+    """Render a crowd screen message, written in limited markdown, to HTML."""
+    return '<div class="crowd-message">{}</div>'.format(_message_markdown.render(text))
