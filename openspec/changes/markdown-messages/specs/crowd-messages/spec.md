@@ -21,6 +21,29 @@ Every message shown on the crowd screen, preset or custom, SHALL be rendered fro
 - **WHEN** an operator's preset message text holds `<i>Break</i>` and the host shows it
 - **THEN** the crowd screen shows the text `<i>Break</i>`
 
+### Requirement: Ctrl+Enter or the submit button shows the custom message
+The custom box SHALL have a submit button, and pressing Ctrl+Enter (Cmd+Enter on macOS) in the box SHALL do the same. Pressing Enter SHALL insert a line break and MUST NOT submit. Submitting SHALL show the box's text, with surrounding whitespace trimmed, as the custom message on the crowd screen. Submit MUST always show and never hide: when the custom message is already up, submitting SHALL replace its text in place without hiding it first.
+
+#### Scenario: Submit with the custom message off
+- **WHEN** the host types text and clicks submit
+- **THEN** the crowd screen shows that text
+
+#### Scenario: Update a live custom message
+- **WHEN** the custom message is on screen and the host edits the text and clicks submit
+- **THEN** the crowd screen text updates in place, without the board showing in between
+
+#### Scenario: Ctrl+Enter submits
+- **WHEN** the host presses Ctrl+Enter, or Cmd+Enter on macOS, in the box
+- **THEN** the result is the same as clicking submit
+
+#### Scenario: Enter adds a line
+- **WHEN** the host presses Enter in the box
+- **THEN** a line break is added to the text and nothing is submitted
+
+#### Scenario: Show the custom message from its row
+- **WHEN** the custom message is not on screen, the box holds text, and the host activates the custom row's show control
+- **THEN** the crowd screen shows the box's text
+
 ## MODIFIED Requirements
 
 ### Requirement: Custom message box
@@ -46,25 +69,8 @@ When the configuration has a message flagged `custom: true`, its row SHALL offer
 - **WHEN** the operator's configuration has an entry titled `Custom` with no `custom` flag
 - **THEN** no row offers an edit control and no box is shown
 
+## REMOVED Requirements
+
 ### Requirement: Submit shows the custom message
-The custom box SHALL have a submit button, and pressing Enter in the box SHALL do the same. Pressing Shift+Enter SHALL insert a line break instead. Submitting SHALL show the box's text, with surrounding whitespace trimmed, as the custom message on the crowd screen. Submit MUST always show and never hide: when the custom message is already up, submitting SHALL replace its text in place without hiding it first.
-
-#### Scenario: Submit with the custom message off
-- **WHEN** the host types text and clicks submit
-- **THEN** the crowd screen shows that text
-
-#### Scenario: Update a live custom message
-- **WHEN** the custom message is on screen and the host edits the text and clicks submit
-- **THEN** the crowd screen text updates in place, without the board showing in between
-
-#### Scenario: Enter submits
-- **WHEN** the host presses Enter in the box
-- **THEN** the result is the same as clicking submit
-
-#### Scenario: Shift+Enter adds a line
-- **WHEN** the host presses Shift+Enter in the box
-- **THEN** a line break is added to the text and nothing is submitted
-
-#### Scenario: Show the custom message from its row
-- **WHEN** the custom message is not on screen, the box holds text, and the host activates the custom row's show control
-- **THEN** the crowd screen shows the box's text
+**Reason**: Enter now adds a line in the multiline box, so it no longer submits. "Ctrl+Enter or the submit button shows the custom message" replaces this requirement and keeps the rest of its behavior.
+**Migration**: Hosts press Ctrl+Enter (Cmd+Enter on macOS) or click the submit button instead of Enter.

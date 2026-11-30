@@ -21,6 +21,13 @@ Headings are left off: the overlay text is already as large as the screen
 allows. Links and images are left off: nobody clicks on the crowd screen, and
 media belongs in clues.
 
+## Enter adds a line, Ctrl+Enter submits
+
+In a multiline box, Enter adding a line is what a host types without
+thinking, especially in lists. Submitting puts the text in front of the crowd,
+so it takes the deliberate chord, Ctrl+Enter (Cmd+Enter on macOS), as in most
+multiline forms. The submit button still works with the mouse.
+
 ## Layout
 
 The overlay box is a flex row and its paragraphs are table cells, so several

@@ -9,8 +9,9 @@ the crowd screen as raw HTML: a host can type markup on purpose, and a stray
 
 ## What Changes
 
-- The custom message box becomes a multiline text box. Enter still submits;
-  Shift+Enter adds a line.
+- The custom message box becomes a multiline text box. Enter adds a line,
+  as in any text box; Ctrl+Enter (Cmd+Enter on macOS) submits. Hosts used to
+  Enter submitting have to learn the new key.
 - **BREAKING**: messages are written in limited markdown and rendered by the
   server: line breaks, paragraphs, bold, italic, inline code and lists. Raw
   HTML is escaped and shown as typed. Headings, links and images stay plain
@@ -26,7 +27,7 @@ None.
 
 ### Modified Capabilities
 
-- `crowd-messages`: multiline custom box, Shift+Enter, and markdown rendering
+- `crowd-messages`: multiline custom box, Ctrl+Enter to submit, and markdown rendering
   of every message.
 
 ## Impact
