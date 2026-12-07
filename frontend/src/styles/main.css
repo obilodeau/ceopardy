@@ -245,6 +245,15 @@ button {
   width: calc(100% - 20px);
   box-sizing: border-box;
 }
+textarea.form-edit {
+  font: inherit;
+  resize: vertical;
+}
+.form-hint {
+  margin: 4px 10px 0;
+  font-size: 0.8em;
+  opacity: 0.6;
+}
 .form-icon {
   display: flex;
   justify-content: center;
@@ -568,6 +577,33 @@ svg:hover polygon {
   font-size: calc(3vh + 2vw);
   line-height: 90%;
   margin: 0;
+}
+/* Host messages: stack paragraphs and lists instead of the flex row. */
+.crowd-message {
+  text-align: center;
+}
+.crowd-message p {
+  display: block;
+}
+.crowd-message p + p,
+.crowd-message ul,
+.crowd-message ol {
+  margin-top: 0.4em;
+}
+.crowd-message ul,
+.crowd-message ol {
+  display: inline-block;
+  margin-bottom: 0;
+  text-align: left;
+}
+.box-question-viewer .crowd-message li {
+  color: var(--ceopardy-gold);
+  text-shadow: var(--ceopardy-text-shadow);
+  font-size: calc(3vh + 2vw);
+  line-height: 110%;
+}
+.crowd-message code {
+  font-family: monospace;
 }
 .box-question-viewer p.answered {
   display: none;

@@ -35,6 +35,7 @@ from ceopardy.utils import (
     filter_answer_form,
     list_sounds,
     match_buzzer_token,
+    message_to_html,
     move_aside_outdated_db,
     new_buzzer_token,
     parse_locked_out,
@@ -342,3 +343,50 @@ def test_parse_round_count_accepts_one_and_two(value):
 def test_parse_round_count_rejects_the_rest(value):
     with pytest.raises(GameProblem):
         parse_round_count(value)
+
+
+def _message_body(text):
+    html = message_to_html(text)
+    assert html.startswith('<div class="crowd-message">') and html.endswith("</div>")
+    return html[len('<div class="crowd-message">') : -len("</div>")].strip()
+
+
+def test_message_plain_text_is_one_paragraph():
+    assert _message_body("Back in five") == "<p>Back in five</p>"
+
+
+def test_message_newline_is_a_line_break():
+    assert _message_body("Back\nin five") == "<p>Back<br>\nin five</p>"
+
+
+def test_message_blank_line_starts_a_paragraph():
+    assert _message_body("Back\n\nin five") == "<p>Back</p>\n<p>in five</p>"
+
+
+def test_message_inline_markdown():
+    assert _message_body("**Team 1** is *on fire*, try `nc`") == (
+        "<p><strong>Team 1</strong> is <em>on fire</em>, try <code>nc</code></p>"
+    )
+
+
+def test_message_list():
+    assert _message_body("- one\n- two") == "<ul>\n<li>one</li>\n<li>two</li>\n</ul>"
+
+
+def test_message_html_is_shown_as_typed():
+    assert _message_body("<b>hi</b> & <script>x</script>") == (
+        "<p>&lt;b&gt;hi&lt;/b&gt; &amp; &lt;script&gt;x&lt;/script&gt;</p>"
+    )
+
+
+@pytest.mark.parametrize("text", ["# Scores", "[flag](http://x)", "![img](x.png)"])
+def test_message_other_markdown_stays_plain_text(text):
+    assert _message_body(text) == "<p>{}</p>".format(text)
+
+
+def test_message_escaped_markdown():
+    assert _message_body("\\*not italic\\*") == "<p>*not italic*</p>"
+
+
+def test_message_empty():
+    assert _message_body("") == ""

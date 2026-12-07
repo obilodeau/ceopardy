@@ -394,7 +394,7 @@ def init_game():
         return jsonify(result="failure", error="Unknown action"), 400
 
     # Default overlay: show the "game starting" message.
-    content = "<p>{}</p>".format(config["MESSAGES"][0]["text"])
+    content = utils.message_to_html(config["MESSAGES"][0]["text"])
     controller.set_state("message", "message1")
     controller.set_state("overlay-big", content)
     controller.set_state("question", "")
@@ -804,7 +804,7 @@ def message_show():
     data = request.get_json(force=True, silent=True) or {}
     mid = data.get("id") or ""
     text = data.get("text") or ""
-    html = "<p>{0}</p>".format(text)
+    html = utils.message_to_html(text)
 
     controller.set_state("message", mid)
     controller.set_state("overlay-big", html)
