@@ -163,7 +163,7 @@ directory you run `ceopardy` from, so **keep one directory per game**.
 
 ## Hacking on Ceopardy (developers)
 
-You need Python 3.11+, pip, virtualenv, and Node.js (LTS).
+You need Python 3.11+, pip, virtualenv, and Node.js 24 or later.
 
     git clone https://github.com/obilodeau/ceopardy.git
     cd ceopardy
