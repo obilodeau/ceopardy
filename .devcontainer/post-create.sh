@@ -20,7 +20,7 @@ echo "==> Installing Claude Code"
 npm install -g @anthropic-ai/claude-code
 
 echo "==> Installing OpenSpec"
-npm install -g @fission-ai/openspec
+npm install -g @fission-ai/openspec@2.3.0
 
 # The Node feature adds a dl.yarnpkg.com source signed with a key yarn has
 # since rotated, so every apt-get update fails on NO_PUBKEY. Nothing here

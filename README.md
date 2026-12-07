@@ -163,7 +163,7 @@ directory you run `ceopardy` from, so **keep one directory per game**.
 
 ## Hacking on Ceopardy (developers)
 
-You need Python 3.11+, pip, virtualenv, and Node.js (LTS).
+You need Python 3.11+, pip, virtualenv, and Node.js 24 or later.
 
     git clone https://github.com/obilodeau/ceopardy.git
     cd ceopardy
@@ -193,7 +193,7 @@ To play a whole online game from one machine, see
 ### Optional: dev container
 
 The repo ships a [dev container](https://containers.dev/) (Python 3.11,
-Node 20, the GitHub CLI, and Claude Code) for VS Code. Copy
+Node 24, the GitHub CLI, and Claude Code) for VS Code. Copy
 `.devcontainer/devcontainer.env.example` to `.devcontainer/devcontainer.env`
 (gitignored) and fill in what you need, then run **Dev Containers: Reopen in
 Container**.

@@ -1,7 +1,10 @@
 # Dev container
 
 Opens Ceopardy in a container with everything the dev workflow needs:
-Python 3.11, Node 20, the GitHub CLI, Claude Code, and OpenSpec.
+Python 3.11, Node 24, the GitHub CLI, Claude Code, and OpenSpec.
+
+The frontend refuses to install on an older Node, so a container built
+before the move to Node 24 needs **Dev Containers: Rebuild Container**.
 
 ## First run
 

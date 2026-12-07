@@ -1,11 +1,11 @@
-// Dev container for Ceopardy: Python 3.11 + Node 20 + gh CLI + Claude Code + OpenSpec.
+// Dev container for Ceopardy: Python 3.11 + Node 24 + gh CLI + Claude Code + OpenSpec.
 // See .devcontainer/README.md for the GitHub token setup.
 {
   "name": "ceopardy",
   "image": "mcr.microsoft.com/devcontainers/python:1-3.11-bookworm",
 
   "features": {
-    "ghcr.io/devcontainers/features/node:1": { "version": "20" },
+    "ghcr.io/devcontainers/features/node:1": { "version": "24" },
     "ghcr.io/devcontainers/features/github-cli:1": {}
   },
 
