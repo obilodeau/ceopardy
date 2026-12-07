@@ -34,7 +34,7 @@ import os
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
 
-from flask import Flask, Response, g, jsonify, send_from_directory
+from flask import Flask, Response, g, jsonify, request, send_from_directory
 from flask_socketio import SocketIO
 from flask_sqlalchemy import SQLAlchemy
 
@@ -75,9 +75,12 @@ app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 try:
     from flask_cors import CORS
 
-    # Never on the buzzer or soundboard links: any page the host visits could
-    # read the secrets.
-    CORS(app, resources={r"/api/(?!v1/(buzzers/links|soundboard/link)).*": {"origins": "*"}})
+    # Never on the buzzer or soundboard links, or the final round's typed
+    # wagers: any page the host visits could read them.
+    CORS(
+        app,
+        resources={r"/api/(?!v1/(buzzers/links|soundboard/link|final/host)).*": {"origins": "*"}},
+    )
 except ImportError:
     # flask-cors is optional; prod serves everything from the same origin.
     pass
@@ -96,7 +99,7 @@ db = SQLAlchemy(app)
 # ---------------------------------------------------------------------------
 # SPA hosting
 # ---------------------------------------------------------------------------
-SPA_ROUTES = {"", "viewer", "host", "start"}
+SPA_ROUTES = {"", "viewer", "host", "host/final", "start"}
 
 
 def _spa_response():
@@ -116,6 +119,7 @@ def _spa_response():
 @app.route("/")
 @app.route("/viewer")
 @app.route("/host")
+@app.route("/host/final")
 @app.route("/start")
 def serve_spa():
     return _spa_response()
@@ -159,6 +163,21 @@ def on_connect():
 @socketio.on("disconnect", namespace=GAME_NS)
 def on_disconnect():
     pass
+
+
+# Only the host's final page connects here: live drawings before the host
+# shows them, which the viewer on /game must never receive.
+FINAL_HOST_NS = "/final-host"
+
+
+@socketio.on("connect", namespace=FINAL_HOST_NS)
+def on_final_host_connect():
+    if app.guest is None:
+        return
+    final = app.guest.final
+    socketio.emit("drawings", final.team_drawings(), namespace=FINAL_HOST_NS, to=request.sid)
+    socketio.emit("players", final.players(), namespace=FINAL_HOST_NS, to=request.sid)
+    socketio.emit("done-flags", final.done_flags(), namespace=FINAL_HOST_NS, to=request.sid)
 
 
 def create_app():
@@ -221,6 +240,7 @@ def start_guest_server():
     """Serve the guest pages on GUEST_PORT (online mode only)."""
     from ceopardy.api import routes
     from ceopardy.guest.buzzers import BuzzersPage
+    from ceopardy.guest.final import FinalPage
     from ceopardy.guest.server import GuestServer
     from ceopardy.guest.soundboard import SoundboardPage
 
@@ -248,7 +268,24 @@ def start_guest_server():
             "soundboard-presence", {"count": count}, namespace=GAME_NS
         ),
     )
-    server = GuestServer(buzzers, soundboard, public_url=config["GUEST_PUBLIC_URL"])
+    final = FinalPage(
+        tokens=in_app_context(app.controller.get_buzzer_tokens),
+        team_names=in_app_context(app.controller.get_teams_for_form),
+        host_relay=lambda event, data: socketio.emit(event, data, namespace=FINAL_HOST_NS),
+        max_players_per_team=config["BUZZER_MAX_PLAYERS_PER_TEAM"],
+    )
+    with app.app_context():
+        from ceopardy.model import Game, GameState
+
+        game = Game.query.one()
+        question = app.controller.get_final_question()
+        in_final = game.state == GameState.in_final and game.final_phase is not None
+        final.load(
+            app.controller.load_drawings(),
+            game.final_phase.name if in_final else None,
+            question.category if in_final and question else "",
+        )
+    server = GuestServer(buzzers, soundboard, final, public_url=config["GUEST_PUBLIC_URL"])
     server.serve(config["GUEST_PORT"], FRONTEND_DIST)
     app.guest = server
     return server

@@ -31,6 +31,7 @@ from werkzeug.test import Client
 
 from ceopardy.buzzer import BuzzArbiter, BuzzOutcome, Decision, Entry, FairnessSettings
 from ceopardy.guest.buzzers import BUZZ_NS, BuzzersPage
+from ceopardy.guest.final import FINAL_NS, FinalPage
 from ceopardy.guest.server import GuestServer, entry_files, origin_allowed
 from ceopardy.guest.soundboard import SOUNDBOARD_NS, SoundboardPage
 
@@ -96,6 +97,7 @@ def make_server(
     relay: Callable[[str, str | None], None] = lambda action, sound_id: None,
     on_soundboard_presence: Callable[[int], None] = lambda count: None,
     on_outcome: Callable[[BuzzOutcome], None] = lambda outcome: None,
+    host_relay: Callable[[str, dict], None] = lambda event, data: None,
 ) -> GuestServer:
     buzzers = BuzzersPage(
         BuzzArbiter(FairnessSettings()),
@@ -110,7 +112,12 @@ def make_server(
         relay=relay,
         on_presence=on_soundboard_presence,
     )
-    return GuestServer(buzzers, soundboard)
+    final = FinalPage(
+        tokens=lambda: tokens or {},
+        team_names=lambda: {tid: tid for tid in tokens or {}},
+        host_relay=host_relay,
+    )
+    return GuestServer(buzzers, soundboard, final)
 
 
 def make_client(dist_dir) -> Client:
@@ -539,3 +546,133 @@ def test_set_open_sends_cues_without_touching_the_race(race):
         ("closed", False),
         ("closed", False),
     ]
+
+
+# ---------------------------------------------------------------------------
+# Final Jeopardy canvases on /final
+# ---------------------------------------------------------------------------
+PLAYER = "player-one-aaaa"
+
+
+@pytest.fixture
+def final():
+    rec = Recorder()
+    relayed: list[tuple[str, dict]] = []
+    server = make_server(
+        tokens=TEAM_TOKENS,
+        soundboard_token=SOUNDBOARD_TOKEN,
+        host_relay=lambda event, data: relayed.append((event, data)),
+    )
+    pages = {page.namespace: page for page in server.pages}
+
+    def emit(event, data=None, to=None, room=None, namespace=None, skip_sid=None, **_kwargs):
+        rec.emitted.append((event, data, to or room, namespace))
+        if skip_sid is not None:
+            rec.skipped.append((event, data, skip_sid))
+
+    def disconnect(sid, namespace=None):
+        rec.disconnected.append((sid, namespace))
+        pages[namespace].on_disconnect(sid)
+
+    server.sio.emit = emit
+    server.sio.disconnect = disconnect
+    server.sio.enter_room = lambda *args, **kwargs: None
+    page = server.final
+    for n, token in enumerate(TEAM_TOKENS.values(), 1):
+        page.on_connect(f"f{n}", {}, {"token": token, "player": f"{PLAYER}{n}"})
+    rec.emitted.clear()
+    relayed.clear()
+    return server, page, rec, relayed
+
+
+def stroke(canvas="answer", points=None):
+    return {"canvas": canvas, "id": 1, "width": 0, "points": points or [10, 10, 20, 20]}
+
+
+def test_final_stroke_goes_to_its_team_and_the_host_only(final):
+    _server, page, rec, relayed = final
+    page.set_final("clue", "Science")
+    rec.emitted.clear()
+    relayed.clear()
+    page.on_stroke("f1", stroke())
+    assert rec.emitted == [("stroke", stroke(), "team1", FINAL_NS)]
+    assert rec.skipped == [("stroke", stroke(), "f1")]
+    assert relayed == [("stroke", {"tid": "team1", **stroke()})]
+
+
+def test_final_stroke_before_the_round_or_to_a_closed_canvas_is_dropped(final):
+    _server, page, rec, relayed = final
+    page.on_stroke("f1", stroke())
+    page.set_final("category", "Science")
+    rec.emitted.clear()
+    page.on_stroke("f1", stroke("answer"))
+    assert rec.emitted == [] and relayed[-1][0] == "done"
+    assert page.board.strokes("team1", "answer") == []
+
+
+def test_final_connect_during_clue_sends_phase_drawings_and_flags(final):
+    _server, page, rec, _relayed = final
+    page.set_final("category", "Science")
+    page.on_stroke("f1", stroke("wager"))
+    page.set_final("clue", "Science")
+    rec.emitted.clear()
+    page.on_connect("late", {}, {"token": TEAM_TOKENS["team1"], "player": PLAYER + "x"})
+    events = [(event, data) for event, data, to, _ns in rec.emitted if to == "late"]
+    assert events[0] == ("team", {"name": "team1"})
+    assert events[1] == ("final", {"phase": "clue", "category": "Science"})
+    drawings = {data["canvas"]: data["strokes"] for event, data in events if event == "drawing"}
+    assert set(drawings) == {"name", "wager", "answer"}
+    assert len(drawings["wager"]) == 1
+    assert ("done", {"stage": "answer", "done": False}) in events
+
+
+def test_final_done_reaches_the_team_and_the_host_only(final):
+    _server, page, rec, relayed = final
+    page.set_final("category", "Science")
+    rec.emitted.clear()
+    relayed.clear()
+    page.on_done("f1", {"stage": "wager", "done": True})
+    assert rec.emitted == [("done", {"stage": "wager", "done": True}, "team1", FINAL_NS)]
+    assert relayed == [("done", {"tid": "team1", "stage": "wager", "done": True})]
+
+
+@pytest.mark.parametrize(
+    "auth",
+    [
+        {"token": SOUNDBOARD_TOKEN, "player": PLAYER},
+        {"token": TEAM_TOKENS["team1"], "player": "bad id"},
+        {"token": TEAM_TOKENS["team1"]},
+        None,
+    ],
+)
+def test_final_refuses_bad_auth(final, auth):
+    _server, page, _rec, _relayed = final
+    with pytest.raises(socketio.exceptions.ConnectionRefusedError):
+        page.on_connect("x", {}, auth)
+
+
+def test_final_revoke_disconnects_the_teams_players(final):
+    _server, page, rec, _relayed = final
+    page.revoke("team1")
+    assert ("revoked", {}, "f1", FINAL_NS) in rec.emitted
+    assert rec.disconnected == [("f1", FINAL_NS)]
+    assert page.players() == {"team1": 0, "team2": 1, "team3": 1}
+
+
+def test_final_payloads_hold_no_clue_scores_wagers_or_other_teams(final):
+    server, page, rec, _relayed = final
+    server.soundboard.on_connect("sb", {}, {"token": SOUNDBOARD_TOKEN})
+    page.set_final("category", "Science")
+    page.on_stroke("f2", stroke("wager", [111, 222]))
+    page.set_final("clue", "Science")
+    page.on_stroke("f2", stroke("answer", [333, 444]))
+    page.on_connect("t1b", {}, {"token": TEAM_TOKENS["team1"], "player": PLAYER + "b"})
+    page.set_final("reveal", "Science")
+    for event, data, to, ns in rec.emitted:
+        text = json.dumps(data)
+        assert "clue" not in text.lower() or event == "final"
+        assert "score" not in text and "wager_amount" not in text
+        if ns == FINAL_NS and to in ("f1", "t1b", "team1"):
+            assert "111" not in text and "333" not in text
+        if ns == SOUNDBOARD_NS:
+            assert event in ("sounds", "volume")

@@ -4,7 +4,7 @@ daily-double.mp3:: Triggered from the UI
 
 reveal.mp3:: Played when categories are revealed (when the game starts)
 
-thinking-music.wav:: Defined but not in use yet
+thinking-music.wav:: Waiting music, toggled by the host between rounds and in Final Jeopardy
 
 timeout.mp3:: Triggered from the UI
 

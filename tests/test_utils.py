@@ -390,3 +390,107 @@ def test_message_escaped_markdown():
 
 def test_message_empty():
     assert _message_body("") == ""
+
+
+# ---------------------------------------------------------------------------
+# Final Jeopardy rules
+# ---------------------------------------------------------------------------
+from ceopardy.utils import (  # noqa: E402
+    final_display_allowed,
+    final_phase_allowed,
+    final_reveal_order,
+    final_wager_range,
+)
+
+
+@pytest.mark.parametrize(
+    "current, requested",
+    [("category", "wagers"), ("wagers", "clue"), ("clue", "reveal"), ("wagers", "category")],
+)
+def test_final_phase_allowed_moves(current, requested):
+    assert final_phase_allowed(current, requested, answer_shown=True)
+
+
+def test_final_reopen_answers_only_before_any_answer_is_shown():
+    assert final_phase_allowed("reveal", "clue", answer_shown=False)
+    assert not final_phase_allowed("reveal", "clue", answer_shown=True)
+
+
+@pytest.mark.parametrize(
+    "current, requested",
+    [
+        ("category", "clue"),
+        ("category", "reveal"),
+        ("wagers", "reveal"),
+        ("clue", "wagers"),
+        ("clue", "category"),
+        ("reveal", "wagers"),
+        ("reveal", "category"),
+        ("category", "category"),
+        ("clue", "finished"),
+        (None, "category"),
+        ("category", None),
+    ],
+)
+def test_final_phase_rejected_moves(current, requested):
+    assert not final_phase_allowed(current, requested, answer_shown=False)
+
+
+@pytest.mark.parametrize("phase", ["category", "wagers", "clue", "reveal"])
+def test_final_category_and_scores_always_allowed(phase):
+    assert final_display_allowed(phase, "category")
+    assert final_display_allowed(phase, "scores")
+
+
+@pytest.mark.parametrize(
+    "phase, allowed", [("category", False), ("wagers", False), ("clue", True), ("reveal", True)]
+)
+def test_final_clue_display_from_the_clue_phase(phase, allowed):
+    assert final_display_allowed(phase, "clue") is allowed
+
+
+@pytest.mark.parametrize("phase", ["category", "wagers", "clue"])
+def test_final_team_displays_only_in_reveal(phase):
+    assert not final_display_allowed(phase, "answer")
+    assert not final_display_allowed(phase, "wager", True, True, True)
+
+
+def test_final_answer_display_in_reveal():
+    assert final_display_allowed("reveal", "answer")
+
+
+@pytest.mark.parametrize(
+    "answer_shown, has_wager, judged, allowed",
+    [
+        (True, True, True, True),
+        (False, True, True, False),
+        (True, False, True, False),
+        (True, True, False, False),
+    ],
+)
+def test_final_wager_display_needs_answer_wager_and_judgment(
+    answer_shown, has_wager, judged, allowed
+):
+    assert final_display_allowed("reveal", "wager", answer_shown, has_wager, judged) is allowed
+
+
+@pytest.mark.parametrize("display", ["", "nope", None, 3])
+def test_final_unknown_display_rejected(display):
+    assert not final_display_allowed("reveal", display)
+
+
+@pytest.mark.parametrize(
+    "score, expected", [(1200, (0, 1200)), (800, (0, 1000)), (0, (0, 1000)), (-200, (0, 1000))]
+)
+def test_final_wager_range(score, expected):
+    assert final_wager_range(score, 1000) == expected
+
+
+def test_final_reveal_order_lowest_first_ties_in_team_order():
+    scores = {"team1": 1200, "team2": -200, "team3": 800, "team4": 800}
+    assert final_reveal_order(scores, ["team1", "team2", "team3", "team4"]) == [
+        "team2",
+        "team3",
+        "team4",
+        "team1",
+    ]

@@ -34,6 +34,7 @@ from werkzeug.serving import make_server
 
 from ceopardy.guest import GuestPage
 from ceopardy.guest.buzzers import BuzzersPage
+from ceopardy.guest.final import FinalPage
 from ceopardy.guest.soundboard import SoundboardPage
 
 SOCKETIO_PATH = "guest-io"
@@ -152,11 +153,16 @@ class GuestServer:
     """Every guest page, on one Socket.IO server and one port."""
 
     def __init__(
-        self, buzzers: BuzzersPage, soundboard: SoundboardPage, public_url: str = ""
+        self,
+        buzzers: BuzzersPage,
+        soundboard: SoundboardPage,
+        final: FinalPage,
+        public_url: str = "",
     ) -> None:
         self.buzzers = buzzers
         self.soundboard = soundboard
-        self.pages: list[GuestPage] = [buzzers, soundboard]
+        self.final = final
+        self.pages: list[GuestPage] = [buzzers, soundboard, final]
         self.sio = socketio.Server(
             async_mode="threading",
             cors_allowed_origins=lambda origin, environ: origin_allowed(

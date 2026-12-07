@@ -115,8 +115,9 @@ rejected.
 During the final round the host SHALL have a page of its own, separate from
 the board, that shows the current phase with the controls to move it, the
 waiting music control, what the viewer shows now with the controls to change
-it, and one tile per team. A host reload or a second host tab during the
-final round SHALL land on that page in its current state.
+it, and one tile per team. The page SHALL use the colors of the host's
+board. A host reload or a second host tab during the final round SHALL land
+on that page in its current state.
 
 #### Scenario: Host reloads mid-round
 - **WHEN** the phase is `clue` and the host reloads `/host`
@@ -144,6 +145,15 @@ team is ready. The live drawings SHALL reach only the host's final page.
 #### Scenario: Reading a messy wager
 - **WHEN** the host clicks a team's wager canvas on the final page
 - **THEN** the canvas is shown enlarged
+
+### Requirement: Host tiles put the wager and answer first
+On each team's tile on the host's final page, the wager and answer canvases
+SHALL be the largest elements. The team's typed name and its name canvas
+SHALL be small, beside the tile's badges.
+
+#### Scenario: Wager and answer stand out
+- **WHEN** the host looks at a team's tile
+- **THEN** the wager and answer canvases take most of the tile, and the team's name is a small label
 
 ### Requirement: Host types each team's wager
 The host's final page SHALL have a wager input for each team. The host SHALL
@@ -233,6 +243,14 @@ The system SHALL reject any choice not yet allowed:
 #### Scenario: Empty name canvas
 - **WHEN** Team 3 left its name canvas empty and the host shows Team 3's answer
 - **THEN** the viewer shows Team 3's typed name in place of the drawing
+
+### Requirement: Final round screens cover the board
+What the viewer shows during the final round SHALL cover the whole board,
+the categories row included, and leave the team scores in view.
+
+#### Scenario: Board hidden during the final round
+- **WHEN** the final round starts
+- **THEN** the viewer shows the category over the whole board, categories row included, with the team scores still in view below
 
 ### Requirement: Host is guided through the reveal order
 The host's final page SHALL list the teams from the lowest score before the

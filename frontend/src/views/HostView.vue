@@ -105,10 +105,17 @@ function onRoulette(): void {
 async function onFinish(): Promise<void> {
   const message = game.hasNextRound
     ? `End round ${game.round}? You'll pick the round ${game.round + 1} file next.`
-    : "End the game? Are you sure?";
+    : game.finalNext
+      ? "End the board and start Final Jeopardy?"
+      : "End the game? This is the last round.";
   if (window.confirm(message)) {
-    await api.finish();
-    router.push({ name: "start" });
+    const res = await api.finish();
+    if (res?.final) {
+      await game.refresh();
+      router.push({ name: "host-final" });
+    } else {
+      router.push({ name: "start" });
+    }
   }
 }
 function playTimeout(): void {

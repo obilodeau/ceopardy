@@ -24,6 +24,7 @@ all actions through JSON endpoints here and listens on a single "/game"
 namespace for broadcast events.
 """
 
+import os
 import random
 import threading
 from urllib.parse import quote
@@ -36,6 +37,7 @@ from sqlalchemy.exc import NoResultFound
 from ceopardy import utils
 from ceopardy.buzzer import BuzzOutcome, Decision, close_entries, result_payload
 from ceopardy.config import config
+from ceopardy.controller import FinalScore
 from ceopardy.exceptions import (
     GamefileParsingError,
     GameProblem,
@@ -82,7 +84,7 @@ def _teams_payload(controller):
         teams_map = controller.get_teams_for_form()
         return [{"tid": tid, "name": name, "score": 0} for tid, name in teams_map.items()]
 
-    scores_by_tid = controller.get_teams_score_by_tid()
+    scores_by_tid = controller.get_teams_score()
     teams_map = controller.get_teams_for_form()
     # Ordered by tid to match the template for-loop semantics.
     ordered = sorted(
@@ -122,6 +124,78 @@ def _game():
     from ceopardy.model import Game  # local import: model needs an app context
 
     return Game.query.one()
+
+
+def _final_public_payload() -> dict | None:
+    """
+    The final round as the viewer may see it: the clue only once revealed,
+    and only the drawings, rectangles and wagers of teams the host has shown.
+    """
+    from ceopardy.model import GameState
+
+    controller = _controller()
+    game = _game()
+    question = controller.get_final_question()
+    if game.state != GameState.in_final or game.final_phase is None or question is None:
+        return None
+    phase = game.final_phase.name
+    entries = controller.get_final_entries()
+    drawings = controller.load_drawings()
+    redactions = controller.get_redactions()
+    names = controller.get_teams_for_form()
+    shown = {}
+    for tid, entry in entries.items():
+        if not entry["answer_shown"]:
+            continue
+        canvases = ["name", "answer"] + (["wager"] if entry["wager_shown"] else [])
+        shown[tid] = {
+            "name": names.get(tid, tid),
+            "drawings": {c: drawings.get((tid, c), []) for c in canvases},
+            "redactions": {c: redactions.get(tid, {}).get(c, []) for c in canvases},
+            "wager": entry["wager"] if entry["wager_shown"] else None,
+        }
+    return {
+        "phase": phase,
+        "display": game.final_display.name if game.final_display else "category",
+        "tid": game.final_team.tid if game.final_team else None,
+        "category": question.category,
+        "clue": utils.question_to_html(question.text) if phase in ("clue", "reveal") else None,
+        "shown": shown,
+    }
+
+
+def _music_installed() -> bool:
+    return os.path.exists(os.path.join(app.static_folder, "sounds", utils.SOUND_FILES["thinking"]))
+
+
+def _final_host_payload() -> dict:
+    controller = _controller()
+    game = _game()
+    question = controller.get_final_question()
+    before = controller.get_teams_score(FinalScore.none)
+    tids = list(before)
+    return {
+        "phase": game.final_phase.name if game.final_phase else None,
+        "display": game.final_display.name if game.final_display else None,
+        "tid": game.final_team.tid if game.final_team else None,
+        "category": question.category if question else "",
+        "clue": utils.question_to_html(question.text) if question else "",
+        "entries": controller.get_final_entries(),
+        "scores_before": before,
+        "projected": controller.get_teams_score(FinalScore.projected),
+        "ranges": {tid: list(controller.final_wager_range(tid)) for tid in tids},
+        "order": utils.final_reveal_order(before, tids),
+        "redactions": controller.get_redactions(),
+        "music_installed": _music_installed(),
+    }
+
+
+def _final_changed() -> None:
+    """Tell the viewer what to show, the host to refetch, and everyone the scores."""
+    app.socketio.emit("final", _final_public_payload(), namespace=GAME_NS)
+    # No data: the viewer receives this too.
+    app.socketio.emit("final-host-changed", {}, namespace=GAME_NS)
+    _broadcast_board_update()
 
 
 def _full_state_payload():
@@ -169,6 +243,14 @@ def _full_state_payload():
         data["dailydouble_range"] = {"min": _min, "max": _max}
         wager = controller.get_dailydouble_wager()
         data["dailydouble_wager"] = {"team": wager[0], "amount": wager[1]} if wager else None
+        data["final"] = _final_public_payload()
+        # Whether finishing this round starts a final round; not what it is.
+        data["final_next"] = (
+            app.guest is not None
+            and game.round >= game.rounds
+            and game.state.name == "in_round"
+            and controller.is_final_question()
+        )
     else:
         data["teams"] = _teams_payload(controller)
         data["categories"] = []
@@ -180,6 +262,8 @@ def _full_state_payload():
             "max": controller.get_dailydouble_waiger_max_min(),
         }
         data["dailydouble_wager"] = None
+        data["final"] = None
+        data["final_next"] = False
 
     return data
 
@@ -188,6 +272,12 @@ def _broadcast_state():
     """Push a full state refresh on the /game namespace."""
     payload = _full_state_payload()
     app.socketio.emit("state", payload, namespace=GAME_NS)
+
+
+def _in_final() -> bool:
+    from ceopardy.model import GameState
+
+    return _game().state == GameState.in_final
 
 
 def _locked_out() -> list[str]:
@@ -213,6 +303,8 @@ def _set_buzzers(
     """
     with _buzz_lock:
         controller = _controller()
+        if is_open and _in_final():
+            is_open = False
         if locked_out is not None:
             controller.set_state("locked-out", ",".join(locked_out))
         else:
@@ -363,6 +455,8 @@ def init_game():
 
         if controller.is_game_initialized():
             controller.db_backup_and_create_new()
+        if app.guest is not None:
+            app.guest.final.reset()
 
         teamnames = {
             "team{}".format(i): "Team {}".format(i) for i in range(1, config["NB_TEAMS"] + 1)
@@ -390,6 +484,11 @@ def init_game():
 
     elif action == "resume":
         controller.resume_game()
+        if _in_final():
+            _sync_guest_final()
+            _broadcast_state()
+            _final_changed()
+            return jsonify(result="success", final=True)
     else:
         return jsonify(result="failure", error="Unknown action"), 400
 
@@ -412,12 +511,43 @@ def init_game():
 
 @api_bp.route("/finish", methods=["POST"])
 def finish():
+    from ceopardy.model import FinalPhase
+
     controller = _controller()
     game = _game()
+    if _in_final():
+        if game.final_phase != FinalPhase.reveal:
+            return jsonify(result="failure", error="End the game once answers are locked"), 400
+        _end_game_or_round(controller, ends_round=False)
+        if app.guest is not None:
+            app.guest.final.set_final(None, "")
+        _broadcast_state()
+        return jsonify(result="success")
     ends_round = game.round < game.rounds
-    # Until the final round is played, a round file's final question is ignored.
+    if not ends_round and app.guest is not None and controller.is_final_question():
+        controller.set_state("question", "")
+        controller.end_dailydouble()
+        controller.set_state("overlay-question", "")
+        controller.set_state("overlay-big", "")
+        controller.set_state("message", "")
+        with _buzz_lock:
+            _set_buzzers(False, locked_out=[])
+            app.socketio.emit("question-hide", {}, namespace=GAME_NS)
+        controller.start_final()
+        _sync_guest_final()
+        app.socketio.emit("dailydouble-wager", {"team": None, "amount": None}, namespace=GAME_NS)
+        app.socketio.emit("overlay-big", {"id": "", "html": ""}, namespace=GAME_NS)
+        _broadcast_state()
+        _final_changed()
+        return jsonify(result="success", final=True)
+    _end_game_or_round(controller, ends_round)
+    _broadcast_state()
+    return jsonify(result="success")
+
+
+def _end_game_or_round(controller, ends_round: bool) -> None:  # noqa: ANN001
     if ends_round:
-        text = "<p>That's the end of round {}!</p>".format(game.round)
+        text = "<p>That's the end of round {}!</p>".format(_game().round)
     else:
         text = "<p>That's all folks! Thanks for playing!</p>"
     # Clear any active question / DD before showing the end-of-game
@@ -437,8 +567,94 @@ def finish():
         _set_buzzers(False, locked_out=[])
         app.socketio.emit("question-hide", {}, namespace=GAME_NS)
     app.socketio.emit("overlay-big", {"id": "final", "html": text}, namespace=GAME_NS)
-    _broadcast_state()
-    return jsonify(result="success")
+
+
+def _sync_guest_final() -> None:
+    """Give the players' pages the phase the game is in."""
+    if app.guest is None:
+        return
+    game = _game()
+    question = _controller().get_final_question()
+    phase = game.final_phase.name if game.final_phase and _in_final() else None
+    app.guest.final.set_final(phase, question.category if question else "")
+
+
+# ---------------------------------------------------------------------------
+# Final Jeopardy
+# ---------------------------------------------------------------------------
+def _final_request(fn) -> ResponseReturnValue:  # noqa: ANN001
+    """Run a final-round change, answering 400 with the reason when it is refused."""
+    if app.guest is None:
+        return jsonify(result="failure", error="Not in online mode"), 400
+    try:
+        extra = fn() or {}
+    except (GameProblem, UnknownTeamError) as e:
+        return jsonify(result="failure", error=str(e)), 400
+    _final_changed()
+    return jsonify(result="success", **extra)
+
+
+@api_bp.route("/final/phase", methods=["POST"])
+def final_phase() -> ResponseReturnValue:
+    data = request.get_json(force=True, silent=True) or {}
+
+    def change() -> None:
+        phase = _controller().set_final_phase(data.get("phase"))
+        _sync_guest_final()
+        if phase.name == "wagers":
+            _controller().save_drawings(app.guest.final.snapshot(["name", "wager"]))
+        elif phase.name == "reveal":
+            _controller().save_drawings(app.guest.final.snapshot(["answer"]))
+
+    return _final_request(change)
+
+
+@api_bp.route("/final/display", methods=["POST"])
+def final_display() -> ResponseReturnValue:
+    data = request.get_json(force=True, silent=True) or {}
+    return _final_request(
+        lambda: _controller().set_final_display(data.get("display"), data.get("tid"))
+    )
+
+
+@api_bp.route("/final/takeback", methods=["POST"])
+def final_takeback() -> ResponseReturnValue:
+    data = request.get_json(force=True, silent=True) or {}
+    return _final_request(lambda: _controller().take_back_final(data.get("tid")))
+
+
+@api_bp.route("/final/wager", methods=["POST"])
+def final_wager() -> ResponseReturnValue:
+    data = request.get_json(force=True, silent=True) or {}
+    return _final_request(
+        lambda: _controller().set_final_wager(data.get("tid"), data.get("amount"))
+    )
+
+
+@api_bp.route("/final/judge", methods=["POST"])
+def final_judge() -> ResponseReturnValue:
+    data = request.get_json(force=True, silent=True) or {}
+    return _final_request(
+        lambda: _controller().set_final_judgment(data.get("tid"), data.get("response"))
+    )
+
+
+@api_bp.route("/final/redactions", methods=["POST"])
+def final_add_redaction() -> ResponseReturnValue:
+    data = request.get_json(force=True, silent=True) or {}
+    args = (data.get(k) for k in ("tid", "canvas", "x", "y", "w", "h"))
+    return _final_request(lambda: {"id": _controller().add_redaction(*args)})
+
+
+@api_bp.route("/final/redactions/<int:redaction_id>", methods=["DELETE"])
+def final_remove_redaction(redaction_id: int) -> ResponseReturnValue:
+    return _final_request(lambda: _controller().remove_redaction(redaction_id) and None)
+
+
+# Host-only, like the buzzer links: wagers typed ahead of their reveal.
+@api_bp.route("/final/host", methods=["GET"])
+def final_host() -> ResponseReturnValue:
+    return jsonify(_final_host_payload())
 
 
 # ---------------------------------------------------------------------------
@@ -462,6 +678,7 @@ def update_teams():
     controller.update_teams(data)
     if app.guest is not None:
         app.guest.buzzers.rename(data)
+        app.guest.final.rename(data)
 
     app.socketio.emit("team-names", {"names": data}, namespace=GAME_NS)
     _broadcast_state()
@@ -704,6 +921,8 @@ def buzzers():
     action = data.get("action")
     if action not in (None, "open", "close"):
         return jsonify(result="failure", error="Unknown action"), 400
+    if action == "open" and _in_final():
+        return jsonify(result="failure", error="Buzzers stay closed in the final round"), 400
     locked_out = None
     if "locked_out" in data:
         try:
@@ -763,6 +982,7 @@ def rotate_buzzer_link(tid: str):
         return jsonify(result="failure", error="Unknown team"), 400
     if app.guest is not None:
         app.guest.buzzers.revoke(tid)
+        app.guest.final.revoke(tid)
     # Tells other host windows to fetch the links again; no data, since the
     # viewer gets this too.
     app.socketio.emit("buzzer-links", {}, namespace=GAME_NS)

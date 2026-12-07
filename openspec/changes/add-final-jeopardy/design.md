@@ -204,8 +204,9 @@ when the round starts from `final` events, so `BuzzersPage` is unchanged.
 
 Each team has a `name` canvas on a 1200 × 300 surface (4:1) and a `wager`
 and an `answer` canvas on 1200 × 800 (3:2). The name canvas is smaller
-because it holds one line and sits above the wager on a phone. Every canvas
-is drawn in white ink on the show's blue, the look of the TV final. A stroke
+because it holds one line and sits above the wager. Every canvas is drawn in
+white ink on the blue of the board's clue boxes (`#0001a1`), the look of the
+TV final, so a drawing shown on the viewer blends into the box around it. A stroke
 segment is
 
 `{canvas: "name"|"wager"|"answer", id: int, width: int, points: [x0, y0, x1, y1, ...]}`
@@ -312,7 +313,8 @@ safe from the guest thread in threading mode. Events:
 - `drawing {tid, canvas, strokes}`, on undo or clear.
 - `players {tid: count}`, on every `/final` connect and disconnect, so the
   host sees which teams are on.
-- `done {tid, stage, done}`, on every change, and every flag on connect.
+- `done {tid, stage, done}`, on every change, and `done-flags {tid: {stage:
+  done}}` on connect.
 
 `CanvasBoard` takes a lock, since the host's connect handler reads it from a
 main-server thread.
@@ -383,16 +385,18 @@ On `/api/v1`:
   order, the redactions, whether the waiting music file is installed, and the
   saved drawings.
 
-On `/game`: `final {phase, display, tid, category, clue?}` on every phase or
-display change, `final-show {tid, name, answer, wager?, wager_amount?,
-redactions}` when a team's drawings are shown or a shown team's redactions
-change, and the usual score update when a shown result changes.
-`/api/v1/state` gains a `final` object with the phase, display, category, the
-clue from `clue` on, and only the shown teams' drawings, redactions and
-amounts. This restores a reloaded viewer.
+On `/game`, every accepted final-round change emits three things: `final`,
+the whole public final object; `final-host-changed {}`, with no data since
+the viewer receives it too, which tells every host final page to refetch
+`/final/host`; and the usual `board-update` with the public scores. The
+public final object, also in `/api/v1/state` as `final`, holds the phase,
+display, displayed team, category, the clue from `clue` on, and under `shown`
+only the shown teams' drawings, redactions and shown wager amounts. Sending
+it whole keeps the viewer's reload and live paths the same. The state also
+gains `final_next`, a boolean saying whether finishing this round starts a
+final round, so the host's confirmation can say so without the category.
 
-The host page refetches `/final/host` after each of its own writes, and
-receives live drawings from `/final-host`.
+The host page receives live drawings from `/final-host`.
 
 ### The host page
 
@@ -413,13 +417,19 @@ From top to bottom:
    ask for confirmation.
 2. **On screen.** What the viewer shows now, and buttons for the allowed
    displays: Category, Clue, Scores. The **Next** reveal button lives here.
-3. **Teams**, in reveal order. Each tile shows the team's typed name, the
-   number of connected players, its "done" badge, the score before the
-   final, and the live name, wager and answer canvases. Below them: the
+3. **Teams**, in reveal order. Each tile's header holds the name canvas as a
+   thumbnail, the typed name in small type, the number of connected players
+   and its "done" badge. Below it, the score before the final and the live
+   wager and answer canvases side by side, the largest things on the tile. Below them: the
    wager input (with its range, saved on Enter or when the field loses
    focus, rejected values shown inline), right / wrong / not attempted, the
    projected score, Show answer / Show wager, and Take back. A badge says
    what of this team the viewer has seen.
+
+The page reuses the board's palette, shared as CSS variables in `main.css`:
+dark and medium browns for the page and panels, cream text and outlined
+buttons, gold for the primary action and anything on screen, and the board
+blue for the current phase.
 
 Clicking a canvas enlarges it, so the host can read a messy wager. The
 enlarged view is where the host covers content: drag to add a pixelation
@@ -448,10 +458,16 @@ wrong judgment found after the end can still be fixed. Other games resume
   the name canvas above the wager canvas, with pen size, Undo, Clear and
   We're done. Later phases show the canvases read-only with a line saying
   what is happening ("Wagers are locked. Watch the screen for the clue.").
+  From `clue` on, the name and wager shrink to a read-only strip at the top
+  and the answer takes the rest. The page is one screen high and sizes each
+  canvas with container query units to the space left, so nothing scrolls on
+  a tablet in either orientation.
 - **Host:** `HostFinalView.vue` and its tile component, fed by the store and
   the `/final-host` socket. `onFinish` in `HostView.vue` says the final round
   comes next when it does.
-- **Viewer:** a new `FinalOverlay.vue` renders `final.display`.
+- **Viewer:** a new `FinalOverlay.vue` renders `final.display` over the
+  whole board, the categories row included, down to the team panels, which
+  stay in view.
 - **Store:** new `final` state with getters in `stores/game.ts`, and types in
   `types.ts`.
 

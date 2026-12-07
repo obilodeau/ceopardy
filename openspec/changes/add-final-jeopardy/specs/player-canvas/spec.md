@@ -41,7 +41,7 @@ reload.
 
 #### Scenario: Joining mid-round
 - **WHEN** a player opens the link while the phase is `clue`
-- **THEN** the page shows the answer canvas, with the name and wager canvases read-only
+- **THEN** the page shows the answer canvas, with the name and wager canvases small and read-only above it
 
 ### Requirement: Each team has a name, a wager and an answer canvas
 Each team SHALL have three canvases: a team name canvas, smaller than the
@@ -103,13 +103,28 @@ their team's current name, wager and answer drawings.
 - **THEN** their canvases show every stroke the team has drawn so far
 
 ### Requirement: Canvases are white ink on blue
-Every canvas SHALL be drawn in white ink on the show's blue background, on
-the players' page, the host's final page and the viewer alike. Players SHALL
+Every canvas SHALL be drawn in white ink on the blue of the board's clue
+boxes, on the players' page, the host's final page and the viewer alike, so a
+drawing shown on the viewer blends into the box around it. Players SHALL
 choose only the pen width, from a small fixed set.
 
 #### Scenario: Same look everywhere
 - **WHEN** a team's answer is shown on the viewer
-- **THEN** it appears as white strokes on blue, as the team drew it
+- **THEN** it appears as white strokes on the same blue as the box it sits in, with no visible canvas edge
+
+### Requirement: Canvas page fits the screen
+The canvas page SHALL fit a tablet screen, in portrait or landscape, without
+scrolling, with the pen sizes and We're done always in view. Once the clue is
+revealed, the team's name and wager canvases SHALL shrink to a read-only
+strip at the top, leaving the rest of the screen to the answer canvas.
+
+#### Scenario: Writing the wager on a tablet
+- **WHEN** the phase is `category` on a 1024 × 768 tablet
+- **THEN** the name and wager canvases, their Undo and Clear buttons, the pen sizes and We're done all fit on the screen without scrolling
+
+#### Scenario: Writing the answer
+- **WHEN** the phase is `clue`
+- **THEN** the team's name and wager show small and read-only at the top, and the answer canvas fills the rest of the screen
 
 ### Requirement: Players can undo and clear
 On an open canvas, a player SHALL be able to undo their own strokes one at a
