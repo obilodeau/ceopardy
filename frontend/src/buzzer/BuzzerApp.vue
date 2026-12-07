@@ -1,8 +1,10 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import { io, type Socket } from "socket.io-client";
 
+import FinalCanvas from "@/buzzer/FinalCanvas.vue";
+import { type FinalConnection, useFinal } from "@/buzzer/useFinal";
 import { takeToken } from "@/links/token";
 import { ordinal } from "@/ordinal";
 
@@ -48,6 +50,9 @@ const message = computed(() => MESSAGES[phase.value]);
 const live = computed(() => phase.value === "open");
 
 let socket: Socket | null = null;
+// Opened beside /buzz on the same connection; it says when the final starts.
+const final = shallowRef<FinalConnection | null>(null);
+const inFinal = computed(() => final.value?.state.phase != null);
 let epoch = 0;
 let openedAt = 0;
 let earlyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -82,6 +87,7 @@ function press(): void {
 }
 
 function onKey(e: KeyboardEvent): void {
+  if (inFinal.value) return;
   if (e.repeat || (e.key !== " " && e.key !== "Enter")) return;
   e.preventDefault();
   press();
@@ -167,6 +173,7 @@ onMounted(() => {
     return;
   }
   connect(token);
+  final.value = useFinal(token);
   keepAwake();
 });
 
@@ -174,11 +181,13 @@ onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKey);
   document.removeEventListener("visibilitychange", keepAwake);
   socket?.disconnect();
+  final.value?.close();
 });
 </script>
 
 <template>
-  <main class="buzzer" :class="`phase-${phase}`">
+  <FinalCanvas v-if="inFinal && final" :conn="final" :team-name="teamName" />
+  <main v-else class="buzzer" :class="`phase-${phase}`">
     <h1 class="team">{{ teamName || "Ceopardy" }}</h1>
     <button
       type="button"

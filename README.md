@@ -82,13 +82,23 @@ Open the two URLs `ceopardy serve` prints:
 - Viewer: <http://localhost:5000/> — what the crowd sees on the projector.
 - Host:   <http://localhost:5000/host> — what you (the operator) drive.
 
+### Round files
+
+A round file lists the round's categories, one per line, as named in
+`data/Questions.cp`. One more line adds a Final Jeopardy question, played
+online only (see [Final Jeopardy](#final-jeopardy)):
+
+    final: [Category] The clue
+
 ### Two-round games
 
 In the *New game* panel, choose *Two rounds*, pick the round 1 file and click
 *Start game*. The finish control then ends round 1 instead of the game, and
 the start screen offers *Start round 2* with its own file list. Teams and
 links stay as they are and scores carry over. Finishing round 2 ends the game,
-and *Resume round N* goes back to the round you just finished.
+or starts Final Jeopardy online when round 2's file has a `final:` line;
+round 1's `final:` line is never played. *Resume round N* goes back to the
+round you just finished.
 
 ### Online events
 
@@ -146,6 +156,33 @@ Sounds play on the viewer tab, the one you share, and only after its
 the game's own. The *Volume* slider, at 85 % to start, sets the volume of
 soundboard sounds on the viewer, again not the game's own. Files added during
 the game appear when the operator clicks *Refresh*.
+
+### Final Jeopardy
+
+Online, finishing the last round starts Final Jeopardy when its round file
+has a `final:` line, and the host moves to a page of its own. Each team's
+buzzer link becomes three canvases, white ink on blue: team name, wager and
+answer. Every team plays, even at zero or below, and may wager from $0 up to
+its score or the top clue value, whichever is higher.
+
+The host page shows every canvas live and steps through four phases:
+
+1. **Final category revealed.** Teams write their name and wager and press
+   *We're done*. Type each wager in its team's box as you read it.
+2. **Wagers locked in.** *Reopen wagers* stays available until the clue.
+3. **Clue revealed and answered.** Teams write their answer.
+4. **Reveals and scoring.** Teams are listed from the lowest score up. *Next*
+   shows a team's answer, waits for your judgment, shows its wager, and the
+   score changes. Then *Show scores* and *End game*.
+
+The music button plays the waiting music, `thinking-music.wav`, which is not
+shipped for licensing reasons. It never starts or stops by itself. Wagers and
+judgments stay editable, *Take back* hides a team shown by mistake, and
+resuming the finished game returns to the reveals. Click a canvas to enlarge
+it and drag over anything not fit for the stream: the viewer pixelates it.
+
+Offline, finishing the last round ends the game. Strokes not yet locked are
+lost if the server restarts: reopen the phase and ask teams to redraw.
 
 `ceopardy init` never overwrites existing files; it's safe to re-run. The
 SQLite database, round files, and uploaded media all resolve relative to the

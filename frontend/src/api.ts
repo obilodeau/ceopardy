@@ -5,6 +5,9 @@
 import type {
   ApiOk,
   BuzzerLinksResponse,
+  FinalDisplay,
+  FinalHost,
+  FinalPhase,
   InitPayload,
   SelectQuestionResponse,
   ServerState,
@@ -107,6 +110,31 @@ export const api = {
   hideMessage: () => request<ApiOk>("/message/hide", { method: "POST" }),
 
   finish: () => request<ApiOk>("/finish", { method: "POST" }),
+
+  finalHost: () => request<FinalHost>("/final/host"),
+  finalPhase: (phase: FinalPhase) =>
+    request<ApiOk>("/final/phase", { method: "POST", body: { phase } }),
+  finalDisplay: (display: FinalDisplay, tid?: string) =>
+    request<ApiOk>("/final/display", {
+      method: "POST",
+      body: { display, tid },
+    }),
+  finalTakeBack: (tid: string) =>
+    request<ApiOk>("/final/takeback", { method: "POST", body: { tid } }),
+  finalWager: (tid: string, amount: number | null) =>
+    request<ApiOk>("/final/wager", { method: "POST", body: { tid, amount } }),
+  finalJudge: (tid: string, response: -1 | 0 | 1 | null) =>
+    request<ApiOk>("/final/judge", { method: "POST", body: { tid, response } }),
+  finalAddRedaction: (body: {
+    tid: string;
+    canvas: string;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  }) => request<ApiOk>("/final/redactions", { method: "POST", body }),
+  finalRemoveRedaction: (id: number) =>
+    request<ApiOk>(`/final/redactions/${id}`, { method: "DELETE" }),
 
   setSliderState: (id: string, value: string | number) =>
     request<ApiOk>("/slider", { method: "POST", body: { id, value } }),

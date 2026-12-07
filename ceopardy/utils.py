@@ -333,3 +333,57 @@ _message_markdown = MarkdownIt("zero", {"breaks": True}).enable(
 def message_to_html(text: str) -> str:
     """Render a crowd screen message, written in limited markdown, to HTML."""
     return '<div class="crowd-message">{}</div>'.format(_message_markdown.render(text))
+
+
+# ---------------------------------------------------------------------------
+# Final Jeopardy rules. Phases and displays are plain strings here, the names
+# of model.FinalPhase and model.FinalDisplay, so these need no app.
+# ---------------------------------------------------------------------------
+FINAL_PHASES = ("category", "wagers", "clue", "reveal")
+FINAL_DISPLAYS = ("category", "clue", "answer", "wager", "scores")
+
+
+def final_phase_allowed(current: str | None, requested: object, answer_shown: bool) -> bool:
+    """
+    Forward one phase at a time, or back where it is still fair: reopen the
+    wagers before the clue, or the answers before any answer was shown.
+    """
+    if current not in FINAL_PHASES or requested not in FINAL_PHASES:
+        return False
+    step = FINAL_PHASES.index(requested) - FINAL_PHASES.index(current)
+    if step == 1:
+        return True
+    if (current, requested) == ("wagers", "category"):
+        return True
+    return (current, requested) == ("reveal", "clue") and not answer_shown
+
+
+def final_display_allowed(
+    phase: str | None,
+    display: object,
+    answer_shown: bool = False,
+    has_wager: bool = False,
+    judged: bool = False,
+) -> bool:
+    """What the host may put on the viewer; the last three describe the team shown."""
+    if phase not in FINAL_PHASES or display not in FINAL_DISPLAYS:
+        return False
+    if display in ("category", "scores"):
+        return True
+    if display == "clue":
+        return phase in ("clue", "reveal")
+    if phase != "reveal":
+        return False
+    if display == "answer":
+        return True
+    return answer_shown and has_wager and judged
+
+
+def final_wager_range(score: int, top_value: int) -> tuple[int, int]:
+    """Like a Daily Double: up to the score or the top clue value, whichever is higher."""
+    return 0, max(score, top_value)
+
+
+def final_reveal_order(scores: Mapping[str, int], tids: list[str]) -> list[str]:
+    """Lowest score before the final first, ties in team order."""
+    return sorted(tids, key=lambda tid: (scores.get(tid, 0), tids.index(tid)))

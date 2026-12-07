@@ -15,6 +15,12 @@
   /* A team that answered wrong and can't buzz again on this clue. */
   --ceopardy-wrong: #d32f2f;
   --ceopardy-wrong-dark: #7f1010;
+  --ceopardy-right: #1fa64a;
+  --ceopardy-brown-dark: #391f0c;
+  --ceopardy-brown: #4c2916;
+  --ceopardy-cream: #d5c19c;
+  --ceopardy-blue: #0001a1;
+  --ceopardy-blue-dark: #000181;
 }
 
 *, *::before, *::after {

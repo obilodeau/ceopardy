@@ -15,23 +15,31 @@
 # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 # GNU General Public License for more details.
 #
+import json
 import os
 import threading
-from collections import OrderedDict
+from enum import Enum
 
 from flask import current_app as app
 from sqlalchemy import and_
 
-from ceopardy import db
+from ceopardy import db, utils
+from ceopardy.canvas import MAX_REDACTIONS, redaction_valid
 from ceopardy.config import config
 from ceopardy.exceptions import GamefileParsingError, GameProblem, UnknownTeamError
 from ceopardy.model import (
     Answer,
     BuzzerLink,
+    Canvas,
+    Drawing,
+    FinalDisplay,
+    FinalEntry,
+    FinalPhase,
     FinalQuestion,
     Game,
     GameState,
     Question,
+    Redaction,
     Response,
     SoundboardLink,
     State,
@@ -49,6 +57,14 @@ from ceopardy.utils import (
 # Link secrets are read on connect from the guest server's threads and
 # created or replaced from the host's; one at a time keeps one per link.
 _links_lock = threading.Lock()
+
+
+class FinalScore(Enum):
+    """Which final results a score counts."""
+
+    none = "none"
+    public = "public"
+    projected = "projected"
 
 
 class Controller:
@@ -152,7 +168,13 @@ class Controller:
                 final = FinalQuestion(**final)
                 rows.append(
                     Question(
-                        final.question, 0, final.category, 0, 0, final=True, round=round_number
+                        final.question,
+                        0,
+                        final.category,
+                        None,
+                        None,
+                        final=True,
+                        round=round_number,
                     )
                 )
 
@@ -187,7 +209,7 @@ class Controller:
         game = Game.query.one()
         app.logger.info(
             "Round {} is finished. Teams / Scores: {}".format(
-                game.round, Controller.get_teams_score()
+                game.round, Controller.get_teams_score_by_name()
             )
         )
         game.state = GameState.between_rounds
@@ -219,7 +241,7 @@ class Controller:
 
     @staticmethod
     def finish_game():
-        scores = Controller.get_teams_score()
+        scores = Controller.get_teams_score_by_name()
         app.logger.info("Game is finished. Teams / Scores: {}".format(scores))
 
         # Mark as finished
@@ -241,9 +263,15 @@ class Controller:
             return False
 
         game = Game.query.one()
-        game.state = GameState.in_round
+        # A game that ended after its final round goes back to the reveals,
+        # where a wrong judgment can still be fixed.
+        if game.state == GameState.finished and game.final_phase is not None:
+            game.state = GameState.in_final
+            game.final_phase = FinalPhase.reveal
+        else:
+            game.state = GameState.in_round
         db.session.commit()
-        scores = Controller.get_teams_score()
+        scores = Controller.get_teams_score_by_name()
         app.logger.info("A game has been resumed. Current teams / scores: {}".format(scores))
         return True
 
@@ -252,65 +280,34 @@ class Controller:
         return config
 
     @staticmethod
-    def get_teams_score():
-        if Controller.is_game_initialized():
-            answers = (
-                db.session.query(Team.id, Team.name, Answer.response, Answer.score_attributed)
-                .join(Answer)
-                .order_by(Team.id)
-                .all()
-            )
-
-            results = OrderedDict()
-            # Handle case when there are no answers: names with 0 score
-            if not answers:
-                for _team in db.session.query(Team).order_by(Team.id).all():
-                    results[_team.name] = 0
-                return results
-
-            # Sum all answers with negative scoring handled for bad answers
-            for answer in answers:
-                _id, _name, _response, _score = answer
-                # Not already defined? initialize
-                if not results.get(_name):
-                    results[_name] = 0
-
-                # bad: -1, nop: 0 and good: 1 multiplied with score gives result
-                results[_name] += _response.value * _score
-            return results
-
-        else:
-            # Return names with a 0 score
-            return {name: 0 for tid, name in Controller.get_teams_for_form().items()}
-
-    # TODO remove
-    # Temporary fix, find a way to merge with the function above!
-    @staticmethod
-    def get_teams_score_by_tid():
+    def get_teams_score(final: FinalScore = FinalScore.public) -> dict[str, int]:
+        """{tid: score} in team order, board answers plus the final results `final` asks for."""
+        teams = Team.query.order_by(Team.id).all()
+        if not teams:
+            return {tid: 0 for tid in Controller.get_teams_for_form()}
+        by_id = {team.id: team.tid for team in teams}
+        results = {team.tid: 0 for team in teams}
         answers = (
-            db.session.query(Team.id, Team.tid, Answer.response, Answer.score_attributed)
-            .join(Answer)
-            .order_by(Team.id)
+            db.session.query(Answer.team_id, Answer.response, Answer.score_attributed)
+            .join(Question)
+            .filter(Question.final == False)  # noqa: E712
             .all()
         )
-
-        results = OrderedDict()
-        # Handle case when there are no answers: names with 0 score
-        if not answers:
-            for _team in db.session.query(Team).order_by(Team.id).all():
-                results[_team.tid] = 0
-            return results
-
-        # Sum all answers with negative scoring handled for bad answers
-        for answer in answers:
-            _id, _tid, _response, _score = answer
-            # Not already defined? initialize
-            if not results.get(_tid):
-                results[_tid] = 0
-
-            # bad: -1, nop: 0 and good: 1 multiplied with score gives result
-            results[_tid] += _response.value * _score
+        for team_id, response, score in answers:
+            results[by_id[team_id]] += response.value * score
+        if final is not FinalScore.none:
+            for entry in FinalEntry.query.all():
+                if entry.wager is None or entry.response is None:
+                    continue
+                if final is FinalScore.public and not entry.wager_shown:
+                    continue
+                results[by_id[entry.team_id]] += entry.response.value * entry.wager
         return results
+
+    @staticmethod
+    def get_teams_score_by_name() -> dict[str, int]:
+        names = Controller.get_teams_for_form()
+        return {names.get(tid, tid): score for tid, score in Controller.get_teams_score().items()}
 
     @staticmethod
     def get_good_answer_team(col, row):
@@ -355,7 +352,7 @@ class Controller:
     @staticmethod
     def get_dailydouble_waiger_range(team_id):
         _min = config.get("DAILYDOUBLE_WAIGER_MIN")
-        scores = Controller.get_teams_score_by_tid()
+        scores = Controller.get_teams_score(FinalScore.none)
         try:
             _max = scores[team_id]
         except KeyError as e:
@@ -533,7 +530,7 @@ class Controller:
         return (
             db.session.query(Question.row, Question.col, Answer)
             .outerjoin(Answer)
-            .filter(Controller._in_current_round())
+            .filter(Controller._in_current_round(), Question.final == False)  # noqa: E712
             .all()
         )
 
@@ -575,6 +572,203 @@ class Controller:
             results[qid][tid] = points
 
         return results
+
+    # ---- Final Jeopardy --------------------------------------------------
+    @staticmethod
+    def get_final_question() -> Question | None:
+        return Question.query.filter(
+            Question.final == True,  # noqa: E712
+            Controller._in_current_round(),
+        ).one_or_none()
+
+    @staticmethod
+    def _final_game() -> Game:
+        game = Game.query.one()
+        if game.state != GameState.in_final or game.final_phase is None:
+            raise GameProblem("The game is not in its final round")
+        return game
+
+    @staticmethod
+    def _team(tid: object) -> Team:
+        team = Team.query.filter_by(tid=tid).one_or_none() if isinstance(tid, str) else None
+        if team is None:
+            raise UnknownTeamError(f"Unknown team {tid!r}")
+        return team
+
+    @staticmethod
+    def _entry(team: Team) -> FinalEntry:
+        entry = FinalEntry.query.filter_by(team_id=team.id).one_or_none()
+        if entry is None:
+            entry = FinalEntry(team)
+            db.session.add(entry)
+        return entry
+
+    @staticmethod
+    def start_final() -> None:
+        game = Game.query.one()
+        if game.state != GameState.in_round or Controller.get_final_question() is None:
+            raise GameProblem("Cannot start the final round now")
+        for team in Team.query.all():
+            Controller._entry(team)
+        game.state = GameState.in_final
+        game.final_phase = FinalPhase.category
+        game.final_display = FinalDisplay.category
+        game.final_team = None
+        db.session.commit()
+        app.logger.info(
+            "Final round started. Teams / Scores: {}".format(Controller.get_teams_score_by_name())
+        )
+
+    @staticmethod
+    def set_final_phase(requested: object) -> FinalPhase:
+        game = Controller._final_game()
+        answer_shown = FinalEntry.query.filter_by(answer_shown=True).count() > 0
+        if not utils.final_phase_allowed(game.final_phase.name, requested, answer_shown):
+            raise GameProblem(f"Cannot go from {game.final_phase.name} to {requested}")
+        revealing_clue = game.final_phase == FinalPhase.wagers and requested == "clue"
+        game.final_phase = FinalPhase[requested]
+        if revealing_clue:
+            game.final_display = FinalDisplay.clue
+            game.final_team = None
+        db.session.commit()
+        app.logger.info("Final round phase: {}".format(requested))
+        return game.final_phase
+
+    @staticmethod
+    def set_final_display(display: object, tid: object = None) -> None:
+        game = Controller._final_game()
+        team = entry = None
+        if display in ("answer", "wager"):
+            team = Controller._team(tid)
+            entry = Controller._entry(team)
+        allowed = utils.final_display_allowed(
+            game.final_phase.name,
+            display,
+            answer_shown=bool(entry and entry.answer_shown),
+            has_wager=entry is not None and entry.wager is not None,
+            judged=entry is not None and entry.response is not None,
+        )
+        if not allowed:
+            raise GameProblem(f"Cannot show {display} now")
+        if display == "answer":
+            entry.answer_shown = True
+        elif display == "wager":
+            entry.wager_shown = True
+        game.final_display = FinalDisplay[display]
+        game.final_team = team
+        db.session.commit()
+
+    @staticmethod
+    def take_back_final(tid: object) -> None:
+        game = Controller._final_game()
+        team = Controller._team(tid)
+        entry = Controller._entry(team)
+        entry.answer_shown = False
+        entry.wager_shown = False
+        if game.final_team_id == team.id:
+            game.final_display = FinalDisplay.category
+            game.final_team = None
+        db.session.commit()
+
+    @staticmethod
+    def final_wager_range(tid: str) -> tuple[int, int]:
+        score = Controller.get_teams_score(FinalScore.none).get(tid, 0)
+        return utils.final_wager_range(score, Controller.get_dailydouble_waiger_max_min())
+
+    @staticmethod
+    def set_final_wager(tid: object, amount: object) -> None:
+        Controller._final_game()
+        team = Controller._team(tid)
+        if amount is not None:
+            if not isinstance(amount, int) or isinstance(amount, bool):
+                raise GameProblem("The wager must be a whole number")
+            low, high = Controller.final_wager_range(team.tid)
+            if not low <= amount <= high:
+                raise GameProblem(f"The wager must be from {low} to {high}")
+        Controller._entry(team).wager = amount
+        db.session.commit()
+
+    @staticmethod
+    def set_final_judgment(tid: object, response: object) -> None:
+        game = Controller._final_game()
+        if game.final_phase != FinalPhase.reveal:
+            raise GameProblem("Answers are judged once they are locked")
+        team = Controller._team(tid)
+        if response is not None and response not in (-1, 0, 1):
+            raise GameProblem("The judgment must be -1, 0 or 1")
+        Controller._entry(team).response = None if response is None else Response(response)
+        db.session.commit()
+
+    @staticmethod
+    def get_final_entries() -> dict[str, dict]:
+        entries = {e.team.tid: e for e in FinalEntry.query.all()}
+        result = {}
+        for tid in Controller.get_teams_score(FinalScore.none):
+            e = entries.get(tid)
+            result[tid] = {
+                "wager": e.wager if e else None,
+                "response": e.response.value if e and e.response is not None else None,
+                "answer_shown": bool(e and e.answer_shown),
+                "wager_shown": bool(e and e.wager_shown),
+            }
+        return result
+
+    @staticmethod
+    def add_redaction(
+        tid: object, canvas: object, x: object, y: object, w: object, h: object
+    ) -> int:
+        Controller._final_game()
+        team = Controller._team(tid)
+        if not redaction_valid(canvas, x, y, w, h):
+            raise GameProblem("Invalid rectangle")
+        kind = Canvas[canvas]
+        if Redaction.query.filter_by(team_id=team.id, canvas=kind).count() >= MAX_REDACTIONS:
+            raise GameProblem(f"At most {MAX_REDACTIONS} rectangles per canvas")
+        redaction = Redaction(team, kind, x, y, w, h)
+        db.session.add(redaction)
+        db.session.commit()
+        return redaction.id
+
+    @staticmethod
+    def remove_redaction(redaction_id: int) -> str:
+        """Remove a rectangle; returns its team's tid."""
+        Controller._final_game()
+        redaction = db.session.get(Redaction, redaction_id)
+        if redaction is None:
+            raise GameProblem("Unknown rectangle")
+        tid = redaction.team.tid
+        db.session.delete(redaction)
+        db.session.commit()
+        return tid
+
+    @staticmethod
+    def get_redactions() -> dict[str, dict[str, list[dict]]]:
+        result: dict[str, dict[str, list[dict]]] = {}
+        for r in Redaction.query.order_by(Redaction.id).all():
+            result.setdefault(r.team.tid, {}).setdefault(r.canvas.name, []).append(
+                {"id": r.id, "x": r.x, "y": r.y, "w": r.w, "h": r.h}
+            )
+        return result
+
+    @staticmethod
+    def save_drawings(drawings: dict[tuple[str, str], list[dict]]) -> None:
+        teams = {team.tid: team for team in Team.query.all()}
+        for (tid, canvas), strokes in drawings.items():
+            team = teams.get(tid)
+            if team is None:
+                continue
+            row = Drawing.query.filter_by(team_id=team.id, canvas=Canvas[canvas]).one_or_none()
+            if row is None:
+                db.session.add(Drawing(team, Canvas[canvas], json.dumps(strokes)))
+            else:
+                row.strokes = json.dumps(strokes)
+        db.session.commit()
+
+    @staticmethod
+    def load_drawings() -> dict[tuple[str, str], list[dict]]:
+        return {
+            (row.team.tid, row.canvas.name): json.loads(row.strokes) for row in Drawing.query.all()
+        }
 
     @staticmethod
     def get_buzzer_tokens() -> dict[str, str]:

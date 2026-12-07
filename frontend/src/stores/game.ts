@@ -17,6 +17,9 @@ import type {
   DailyDoubleRevealEvent,
   DailyDoubleWager,
   DailyDoubleWagerEvent,
+  FinalDisplay,
+  FinalPhase,
+  FinalPublic,
   GameState,
   OverlayBigEvent,
   QuestionShowEvent,
@@ -80,6 +83,12 @@ interface GameStoreState {
   // straight to the winner so the operator can re-roll quickly for showmanship.
   isHost: boolean;
   _rouletteTimer: ReturnType<typeof setInterval> | null;
+  // The final round as the viewer sees it; null outside it.
+  final: FinalPublic | null;
+  // Whether finishing this round starts the final round.
+  finalNext: boolean;
+  // Bumped when the host's final data changed, so the final page refetches.
+  finalHostVersion: number;
 }
 
 export const useGameStore = defineStore("game", {
@@ -126,6 +135,9 @@ export const useGameStore = defineStore("game", {
     rouletteTarget: null,
     isHost: false,
     _rouletteTimer: null,
+    final: null,
+    finalNext: false,
+    finalHostVersion: 0,
   }),
 
   getters: {
@@ -141,6 +153,9 @@ export const useGameStore = defineStore("game", {
     isInProgress: (s): boolean =>
       s.game_state === "in_round" || s.game_state === "in_final",
     isFinished: (s): boolean => s.game_state === "finished",
+    isFinal: (s): boolean => s.game_state === "in_final",
+    finalPhase: (s): FinalPhase | null => s.final?.phase ?? null,
+    finalDisplay: (s): FinalDisplay | null => s.final?.display ?? null,
     isBetweenRounds: (s): boolean => s.game_state === "between_rounds",
     hasNextRound: (s): boolean => s.round < s.rounds,
     teamByTid:
@@ -205,6 +220,8 @@ export const useGameStore = defineStore("game", {
         this.dailydouble_range = data.dailydouble_range;
       if (data.dailydouble_wager !== undefined)
         this.dailydouble_wager = data.dailydouble_wager;
+      if (data.final !== undefined) this.final = data.final ?? null;
+      if (data.final_next !== undefined) this.finalNext = data.final_next;
     },
 
     connectSocket(): void {
@@ -318,6 +335,15 @@ export const useGameStore = defineStore("game", {
 
       s.on("soundboard-presence", (data: SoundboardPresenceEvent) => {
         this.soundboardPresence = data.count;
+      });
+
+      s.on("final", (data: FinalPublic | null) => {
+        this.final = data;
+        if (data) this.game_state = "in_final";
+      });
+
+      s.on("final-host-changed", () => {
+        this.finalHostVersion += 1;
       });
 
       s.on("soundboard-links", () => {

@@ -6,6 +6,7 @@
 // becomes the one making noise, since it is the tab being screen-shared.
 import ViewerBoard from "@/components/ViewerBoard.vue";
 import QuestionOverlay from "@/components/QuestionOverlay.vue";
+import FinalOverlay from "@/components/FinalOverlay.vue";
 import BigOverlay from "@/components/BigOverlay.vue";
 import EnableSoundOverlay from "@/components/EnableSoundOverlay.vue";
 </script>
@@ -14,6 +15,7 @@ import EnableSoundOverlay from "@/components/EnableSoundOverlay.vue";
   <div>
     <ViewerBoard />
     <QuestionOverlay />
+    <FinalOverlay />
     <BigOverlay />
     <EnableSoundOverlay />
   </div>
