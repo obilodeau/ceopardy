@@ -471,7 +471,7 @@ class Controller:
     @staticmethod
     def get_question_viewid_from_dbid(question_id):
         # Sorry for the ugly name but it says it all
-        question = Question.query.get(question_id)
+        question = db.session.get(Question, question_id)
         qid = "c{}q{}".format(question.col, question.row)
         return qid
 
@@ -496,9 +496,8 @@ class Controller:
         else:
             for tid, points in answers.items():
                 team = Team.query.filter(Team.tid == tid).one()
-                question = Question.query.get(_q.id)
                 response = Response(int(points))
-                db.session.add(Answer(response, team, question))
+                db.session.add(Answer(response, team, _q))
 
         db.session.commit()
         return True
@@ -520,9 +519,8 @@ class Controller:
         Answer.query.filter(Answer.question_id == _q.id).delete()
 
         # Create a new one
-        question = Question.query.get(_q.id)
         response = Response(int(answer))
-        _answer = Answer(response, team, question)
+        _answer = Answer(response, team, _q)
         _answer.score_attributed = waiger
         db.session.add(_answer)
 
