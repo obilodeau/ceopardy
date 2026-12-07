@@ -2,9 +2,9 @@
 
 ## Purpose
 
-Gives each team a shared, hand-drawn answer sheet on the page behind its
-secret buzzer link, so remote teams can write a Final Jeopardy wager and
-answer without exposing anything else on the internet-facing port.
+Gives each team shared, hand-drawn sheets on the page behind its secret
+buzzer link (a team name, a wager and an answer), so remote teams can play
+Final Jeopardy without exposing anything else on the internet-facing port.
 
 ## ADDED Requirements
 
@@ -12,11 +12,11 @@ answer without exposing anything else on the internet-facing port.
 The canvas SHALL be reached only through a team's buzzer link, on the guest
 port, under the rules of the `guest-port` capability. It SHALL accept only a
 team's buzzer secret and apply the same per-team player limit as the buzzer.
-No new URL or port is exposed.
+No new URL or port is exposed to players.
 
 #### Scenario: Valid link during the final round
 - **WHEN** a player opens their team's buzzer link while the game is in the final round
-- **THEN** the page shows the team's name and its canvas
+- **THEN** the page shows the team's name, the final category and its canvases
 
 #### Scenario: Invalid link
 - **WHEN** a player opens the buzzer page with a token that matches no team
@@ -31,27 +31,38 @@ No new URL or port is exposed.
 - **THEN** players on the old link are disconnected and can no longer draw
 
 ### Requirement: Page follows the game between buzzer and canvas
-The page SHALL show the buzzer outside the final round and the canvas during
-it. A page already open SHALL switch when the round starts, without a
+The page SHALL show the buzzer outside the final round and the canvases
+during it. A page already open SHALL switch when the round starts, without a
 reload.
 
 #### Scenario: Final round starts
 - **WHEN** a player's page shows the buzzer and the host starts the final round
-- **THEN** the page switches to the wager canvas
+- **THEN** the page shows the category, the team name canvas and the wager canvas
 
 #### Scenario: Joining mid-round
 - **WHEN** a player opens the link while the phase is `clue`
-- **THEN** the page shows the answer canvas, with the wager canvas read-only
+- **THEN** the page shows the answer canvas, with the name and wager canvases read-only
 
-### Requirement: Each canvas is open in one phase only
-Each team SHALL have a wager canvas, which accepts strokes only in the
-`category` phase, and an answer canvas, which accepts strokes only in the
-`clue` phase. The server SHALL drop any stroke, undo or clear for a canvas
-that is not open, and the page SHALL show closed canvases as read-only.
+### Requirement: Each team has a name, a wager and an answer canvas
+Each team SHALL have three canvases: a team name canvas, smaller than the
+others and shown at the same time as the wager canvas, a wager canvas, and an
+answer canvas. The name and wager canvases SHALL accept strokes only in the
+`category` phase, and the answer canvas only in the `clue` phase. The server
+SHALL drop any stroke, undo or clear for a canvas that is not open, and the
+page SHALL show closed canvases as read-only, with a line saying what happens
+next.
 
-#### Scenario: Wager locks at the clue reveal
-- **WHEN** the host reveals the clue
-- **THEN** the wager canvas stops accepting strokes and the answer canvas starts accepting them
+#### Scenario: Name and wager together
+- **WHEN** the phase is `category`
+- **THEN** the page shows the name canvas above the wager canvas, and both accept strokes
+
+#### Scenario: Wagers lock
+- **WHEN** the host locks the wagers
+- **THEN** the name and wager canvases stop accepting strokes and the page says to watch the screen for the clue
+
+#### Scenario: Wagers reopened
+- **WHEN** the host reopens the wagers
+- **THEN** the name and wager canvases accept strokes again with the team's earlier strokes in place
 
 #### Scenario: Late stroke after lock
 - **WHEN** a player's stroke for the answer canvas reaches the server after the host locked the answers
@@ -70,39 +81,99 @@ players of other teams.
 - **WHEN** a player on Team 1 draws
 - **THEN** no player on Team 2 or Team 3 receives that stroke
 
+### Requirement: Strokes stream live to the host only
+Every accepted stroke, undo and clear SHALL reach the host's final page while
+it happens, along with each team's number of connected players. They SHALL
+NOT reach the viewer, the soundboard page or other teams.
+
+#### Scenario: Host watches a stroke
+- **WHEN** a Team 1 player draws on the wager canvas
+- **THEN** the host's final page shows the stroke on Team 1's tile as it is drawn
+
+#### Scenario: Host opens the page mid-phase
+- **WHEN** the host opens the final page while teams have been drawing for a minute
+- **THEN** it shows every stroke drawn so far on every team's canvases
+
 ### Requirement: Joining or reconnecting restores the drawing
-A player who connects or reconnects during the final round SHALL receive their
-team's current wager and answer drawings.
+A player who connects or reconnects during the final round SHALL receive
+their team's current name, wager and answer drawings.
 
 #### Scenario: Reconnect after a dropped connection
 - **WHEN** a player's connection drops and comes back while the phase is `clue`
 - **THEN** their canvases show every stroke the team has drawn so far
 
+### Requirement: Canvases are white ink on blue
+Every canvas SHALL be drawn in white ink on the show's blue background, on
+the players' page, the host's final page and the viewer alike. Players SHALL
+choose only the pen width, from a small fixed set.
+
+#### Scenario: Same look everywhere
+- **WHEN** a team's answer is shown on the viewer
+- **THEN** it appears as white strokes on blue, as the team drew it
+
 ### Requirement: Players can undo and clear
-On an open canvas, a player SHALL be able to undo their own last stroke and to
-clear the whole canvas. Both SHALL reach every teammate.
+On an open canvas, a player SHALL be able to undo their own strokes one at a
+time, from the most recent back, with no limit on how many, and to clear the
+whole canvas after confirming in a dialog. Both SHALL reach every teammate
+and the host.
 
 #### Scenario: Undo
 - **WHEN** a player undoes on the answer canvas
-- **THEN** their most recent stroke on that canvas disappears for the whole team, and teammates' strokes stay
+- **THEN** their most recent stroke on that canvas disappears for the whole team and on the host's page, and teammates' strokes stay
+
+#### Scenario: Undo repeatedly
+- **WHEN** a player has drawn five strokes and presses undo five times
+- **THEN** all five strokes are gone, in reverse order, and a sixth press changes nothing
+
+#### Scenario: Clear asks first
+- **WHEN** a player presses clear on the wager canvas
+- **THEN** a dialog asks whether to clear the wager for the whole team, and cancelling leaves the canvas unchanged
 
 #### Scenario: Undo after a reconnect
 - **WHEN** a player draws a stroke, their connection drops and comes back in the same tab, and they undo
 - **THEN** the stroke they drew before the drop disappears
 
 #### Scenario: Clear
-- **WHEN** a player clears the wager canvas while it is open
-- **THEN** the wager canvas is empty for the whole team
+- **WHEN** a player clears the name canvas while it is open and confirms
+- **THEN** the name canvas is empty for the whole team, and the wager canvas is unchanged
+
+### Requirement: Teams can say they are done
+While the name and wager canvases are open, and again while the answer canvas
+is open, the page SHALL offer a "We're done" toggle. Any player on the team
+SHALL be able to set or clear it, every teammate and the host's final page
+SHALL see it, and it SHALL NOT stop anyone from drawing. Moving to the next
+stage, or reopening a stage, SHALL start that stage not done.
+
+#### Scenario: Team finishes its wager
+- **WHEN** the phase is `category` and a Team 2 player presses "We're done"
+- **THEN** every Team 2 player sees the team marked done, and the host's final page shows Team 2 as done
+
+#### Scenario: Changing their mind
+- **WHEN** Team 2 is marked done and a teammate presses the toggle again
+- **THEN** Team 2 is no longer done for everyone and on the host's page
+
+#### Scenario: Answer stage starts fresh
+- **WHEN** Team 2 was done with its wager and the host reveals the clue
+- **THEN** Team 2 starts the answer stage not done
+
+#### Scenario: Done outside an open stage
+- **WHEN** the phase is `wagers` and a client sends "done"
+- **THEN** the message is dropped
 
 ### Requirement: Stroke data is validated and bounded
-The server SHALL accept only well-formed strokes: coordinates within the
-canvas, a color from a fixed palette, a width from a fixed set, and a bounded
-number of points per message. Each canvas SHALL have a cap on total points.
-Invalid strokes and strokes past the cap SHALL be dropped.
+The server SHALL accept only well-formed strokes: a known canvas, coordinates
+within that canvas, a pen width from a fixed set,
+and a bounded number of points per message. Each canvas SHALL have a cap on
+total points and strokes. Invalid strokes and strokes past the cap SHALL be
+dropped.
 
 #### Scenario: Malformed stroke
-- **WHEN** a client sends a stroke with coordinates outside the canvas, an unknown color, or a non-numeric point
+- **WHEN** a client sends a stroke with coordinates outside the canvas, an unknown pen width, or a non-numeric point
 - **THEN** the stroke is dropped and the connection stays open
+
+#### Scenario: Point below the name canvas
+- **WHEN** a client sends a name-canvas stroke with a y coordinate that fits the wager canvas but not the smaller name canvas
+- **THEN** the stroke is dropped
 
 #### Scenario: Canvas full
 - **WHEN** a team's answer canvas reaches its point cap
@@ -110,18 +181,20 @@ Invalid strokes and strokes past the cap SHALL be dropped.
 
 ### Requirement: Page receives only its own team's data
 During the final round the page SHALL receive only the phase, the category,
-its own team's name and its own team's drawings. It SHALL NOT receive the
-clue, scores, other teams' drawings, or judgments.
+its own team's name, its own team's drawings and its own team's done flags.
+It SHALL NOT receive the clue, scores, the wagers typed by the host,
+judgments, the host's pixelation rectangles, or other teams' drawings or
+flags.
 
 #### Scenario: What the page receives
-- **WHEN** the phase is `clue`
-- **THEN** the messages the page receives contain no clue text, no score, and no other team's strokes
+- **WHEN** the phase is `reveal`
+- **THEN** the messages the page has received contain no clue text, no score, no wager amount, no judgment and no other team's strokes
 
 ### Requirement: Drawings are kept with the game
-When the answers are locked, each team's drawings SHALL be saved with the game
-in the same database, so the host and viewer can still show them after a
-reload or a server restart.
+Each team's name and wager drawings SHALL be saved with the game when the
+wagers are locked, and its answer drawing when the answers are locked, so the
+host and viewer can still show them after a reload or a server restart.
 
-#### Scenario: Server restart after lock
-- **WHEN** the phase is `locked` and the server is restarted
-- **THEN** the host still shows every team's wager and answer drawings
+#### Scenario: Server restart after the answers lock
+- **WHEN** the phase is `reveal` and the server is restarted
+- **THEN** the host still shows every team's name, wager and answer drawings
