@@ -190,7 +190,7 @@ tunnel `:5173`: Vite proxies `/api` to the host.
 ### Optional: dev container
 
 The repo ships a [dev container](https://containers.dev/) (Python 3.11,
-Node 20, the GitHub CLI, and Claude Code) for VS Code. Copy
+Node 24, the GitHub CLI, and Claude Code) for VS Code. Copy
 `.devcontainer/devcontainer.env.example` to `.devcontainer/devcontainer.env`
 (gitignored) and fill in what you need, then run **Dev Containers: Reopen in
 Container**.
