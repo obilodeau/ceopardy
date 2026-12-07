@@ -36,6 +36,28 @@ class GameState(Enum):
     between_rounds = 4
 
 
+# Names match utils.FINAL_PHASES and utils.FINAL_DISPLAYS.
+class FinalPhase(Enum):
+    category = 0
+    wagers = 1
+    clue = 2
+    reveal = 3
+
+
+class FinalDisplay(Enum):
+    category = 0
+    clue = 1
+    answer = 2
+    wager = 3
+    scores = 4
+
+
+class Canvas(Enum):
+    name = 0
+    wager = 1
+    answer = 2
+
+
 class Game(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     state = db.Column(db.Enum(GameState))
@@ -44,6 +66,11 @@ class Game(db.Model):
     round_filename = db.Column(db.String(255))
     rounds = db.Column(db.Integer)
     round = db.Column(db.Integer)
+    # Kept once the game ends after a final round, so resuming returns to it.
+    final_phase = db.Column(db.Enum(FinalPhase), nullable=True)
+    final_display = db.Column(db.Enum(FinalDisplay), nullable=True)
+    final_team_id = db.Column(db.Integer, db.ForeignKey("team.id"), nullable=True)
+    final_team = db.relationship("Team")
 
     def __init__(self):
         self.state = GameState.uninitialized
@@ -182,6 +209,58 @@ class SoundboardLink(db.Model):
 
     def __repr__(self) -> str:
         return "<SoundboardLink>"
+
+
+class Drawing(db.Model):
+    """A team's strokes on one final canvas, saved when that canvas locks."""
+
+    __table_args__ = (db.UniqueConstraint("team_id", "canvas"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    team_id = db.Column(db.Integer, db.ForeignKey("team.id"), nullable=False)
+    team = db.relationship("Team")
+    canvas = db.Column(db.Enum(Canvas), nullable=False)
+    strokes = db.Column(db.Text, nullable=False, default="[]")
+
+    def __init__(self, team: Team, canvas: Canvas, strokes: str) -> None:
+        self.team = team
+        self.canvas = canvas
+        self.strokes = strokes
+
+
+class FinalEntry(db.Model):
+    """The host's input for one team in the final: typed wager, judgment, what was shown."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    team_id = db.Column(db.Integer, db.ForeignKey("team.id"), unique=True, nullable=False)
+    team = db.relationship("Team")
+    wager = db.Column(db.Integer, nullable=True)
+    response = db.Column(db.Enum(Response), nullable=True)
+    answer_shown = db.Column(db.Boolean, nullable=False, default=False)
+    wager_shown = db.Column(db.Boolean, nullable=False, default=False)
+
+    def __init__(self, team: Team) -> None:
+        self.team = team
+        self.answer_shown = False
+        self.wager_shown = False
+
+
+class Redaction(db.Model):
+    """A rectangle the viewer pixelates on a team's canvas, in logical units."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    team_id = db.Column(db.Integer, db.ForeignKey("team.id"), nullable=False)
+    team = db.relationship("Team")
+    canvas = db.Column(db.Enum(Canvas), nullable=False)
+    x = db.Column(db.Integer, nullable=False)
+    y = db.Column(db.Integer, nullable=False)
+    w = db.Column(db.Integer, nullable=False)
+    h = db.Column(db.Integer, nullable=False)
+
+    def __init__(self, team: Team, canvas: Canvas, x: int, y: int, w: int, h: int) -> None:
+        self.team = team
+        self.canvas = canvas
+        self.x, self.y, self.w, self.h = x, y, w, h
 
 
 class State(db.Model):

@@ -415,31 +415,28 @@ def finish():
     controller = _controller()
     game = _game()
     ends_round = game.round < game.rounds
-    if not ends_round and controller.is_final_question():
-        # TODO: final round is not implemented yet - keep parity with legacy behavior.
-        pass
+    # Until the final round is played, a round file's final question is ignored.
+    if ends_round:
+        text = "<p>That's the end of round {}!</p>".format(game.round)
     else:
-        if ends_round:
-            text = "<p>That's the end of round {}!</p>".format(game.round)
-        else:
-            text = "<p>That's all folks! Thanks for playing!</p>"
-        # Clear any active question / DD before showing the end-of-game
-        # overlay, otherwise stale ui_state can resurrect the DD card on the
-        # viewer the next time it loads.
-        controller.set_state("question", "")
-        controller.end_dailydouble()
-        controller.set_state("overlay-question", text)
-        controller.set_state("overlay-big", text)
-        if ends_round:
-            _set_buzzers(False, locked_out=[])
-            controller.end_round()
-        else:
-            controller.finish_game()
-        app.socketio.emit("dailydouble-wager", {"team": None, "amount": None}, namespace=GAME_NS)
-        with _buzz_lock:
-            _set_buzzers(False, locked_out=[])
-            app.socketio.emit("question-hide", {}, namespace=GAME_NS)
-        app.socketio.emit("overlay-big", {"id": "final", "html": text}, namespace=GAME_NS)
+        text = "<p>That's all folks! Thanks for playing!</p>"
+    # Clear any active question / DD before showing the end-of-game
+    # overlay, otherwise stale ui_state can resurrect the DD card on the
+    # viewer the next time it loads.
+    controller.set_state("question", "")
+    controller.end_dailydouble()
+    controller.set_state("overlay-question", text)
+    controller.set_state("overlay-big", text)
+    if ends_round:
+        _set_buzzers(False, locked_out=[])
+        controller.end_round()
+    else:
+        controller.finish_game()
+    app.socketio.emit("dailydouble-wager", {"team": None, "amount": None}, namespace=GAME_NS)
+    with _buzz_lock:
+        _set_buzzers(False, locked_out=[])
+        app.socketio.emit("question-hide", {}, namespace=GAME_NS)
+    app.socketio.emit("overlay-big", {"id": "final", "html": text}, namespace=GAME_NS)
     _broadcast_state()
     return jsonify(result="success")
 
