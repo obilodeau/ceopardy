@@ -187,6 +187,9 @@ tunnel to `:5001`, which serves the *built* guest pages, unless
 `CEOPARDY_GUEST_URL` is set. `CEOPARDY_TUNNEL=0` keeps the links local. Never
 tunnel `:5173`: Vite proxies `/api` to the host.
 
+To play a whole online game from one machine, see
+[docs/development.md](docs/development.md).
+
 ### Optional: dev container
 
 The repo ships a [dev container](https://containers.dev/) (Python 3.11,
